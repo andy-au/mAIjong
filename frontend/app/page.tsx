@@ -14,7 +14,7 @@ import { translate, useT } from "@/lib/i18n";
 import { sfx } from "@/lib/sfx";
 import { useAccount } from "@/store/accountStore";
 import { GameIcon } from "@/components/Game/GameIcon";
-import { Award, Bot, Check, FlaskConical, Gift, GraduationCap, type LucideIcon, Palette, Target, Trophy, Users, Zap } from "lucide-react";
+import { Award, Bot, Check, FlaskConical, Gift, GraduationCap, type LucideIcon, Palette, ScanSearch, Target, Trophy, Users, Zap } from "lucide-react";
 
 // a real 平胡 hand: 123萬 456萬 789筒 234條 678條 + 55筒
 const SAMPLE_HAND = [0, 1, 2, 3, 4, 5, 24, 25, 26, 10, 11, 12, 14, 15, 16, 22, 22];
@@ -199,6 +199,7 @@ export default function Lobby() {
       <section className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
         <SmallCard href="/practice" tone="green" icon={Target} title={t("單人練習")} desc={t("情境、速度、防守三種練習")} />
         <SmallCard href="/tutor" tone="pink" icon={GraduationCap} title={t("AI 教練")} desc={t("第一次玩？從 AI 教練開始")} />
+        <SmallCard href="/inspect" tone="blue" icon={ScanSearch} title={t("手牌檢查")} desc={t("查向聽數、聽牌與台數")} />
         <SmallCard href="/leaderboard" tone="violet" icon={Trophy} title={t("排位賽")} desc={t("挑戰段位、登上排行榜")}
           className="col-span-2 sm:col-span-1" />
         <Panel className="col-span-2 flex flex-col justify-between sm:col-span-1">

@@ -196,6 +196,25 @@ stateDiagram-v2
 
 這張圖是主要階段的概覽；補花與槓後補牌等細節由引擎在決策之間推進。計分先選擇胡牌拆解與台型，再依各支付者和莊家的關係結算；完整判定以 [game.py](engine/game.py)、[score.py](engine/score.py) 與 `tests/engine/` 為準。
 
+### 手牌檢查：一套核心，三個介面
+
+規則引擎的 [`engine/inspect.py`](engine/inspect.py) 是一副手牌的檢查核心：向聽數、聽牌與有效牌、每張打牌的建議排名，以及某個規則 profile 下這副牌值多少台。三個介面共用這一支程式，規則改了不會只有其中一邊跟上：
+
+~~~bash
+# 命令列
+python -m engine.inspect "123m 456m 789m 123p 55p 99s"
+python -m engine.inspect "1m 3m 3m 3m 4m 4m 4m 5m 5m 5m 6m 6m 6m" --melds "pon 1m"
+python -m engine.inspect "東東東 南南南 西西西 北北北 中中中 發" --win 發 --json
+~~~
+
+| 介面 | 位置 |
+| --- | --- |
+| 命令列 | `python -m engine.inspect`，支援 `--melds`、`--profile`、`--win`、`--self-draw`、`--json` |
+| HTTP | `POST /api/v1/inspect`，`GET /api/v1/inspect/profiles` |
+| 網頁 | `/inspect`（大廳的「手牌檢查」入口） |
+
+三個介面都用同一套牌張記法：`m` 萬、`s` 條、`p` 筒，副露每行一組寫成 `chi 123m`、`pon 5m`、`kong 5m`。
+
 ## 即時連線與資料流
 
 HTTP API 處理帳號、房間建立、練習、歷史資料與實驗室任務；WebSocket 處理牌局狀態與行動。後端持有權威局面，前端送出動作後仍由引擎驗證，不以畫面上的按鈕作為規則判定依據。
@@ -235,6 +254,7 @@ sequenceDiagram
 | `/rooms` | 建桌、配對、加入與開局 |
 | `/games/{id}` | 對局資料、重播、影格、下載與註解 |
 | `/tutor`、`/practice` | 課程、分析、問答與練習 |
+| `/inspect` | 手牌檢查：向聽數、聽牌與台數（與命令列同一套核心） |
 | `/lab` | 模擬、策略比較、訓練任務與 run 指標 |
 | `/agents` | 社群代理提交、驗證與資料 |
 | `/leaderboard`、`/seasons`、`/challenges` | 排行、賽季與挑戰 |

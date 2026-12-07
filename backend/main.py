@@ -30,6 +30,7 @@ from backend.routers import (
     auth,
     competition,
     games,
+    inspect,
     lab,
     practice,
     profile,
@@ -166,6 +167,7 @@ def create_app() -> FastAPI:
     app.include_router(rooms.router, prefix=API_PREFIX)
     app.include_router(tutor.router, prefix=API_PREFIX)
     app.include_router(games.router, prefix=API_PREFIX)
+    app.include_router(inspect.router, prefix=API_PREFIX)
     app.include_router(lab.router, prefix=API_PREFIX)
     app.include_router(agents.router, prefix=API_PREFIX)
     app.include_router(competition.router, prefix=API_PREFIX)

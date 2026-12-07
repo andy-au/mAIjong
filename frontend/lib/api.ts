@@ -497,3 +497,47 @@ export const practice = {
   playScenario: (id: string) =>
     api<JoinResult>(`/practice/scenarios/${id}/play`, { method: "POST" }),
 };
+
+/** The hand inspector: the same core the command line (`python -m engine.inspect`) uses. */
+export interface InspectWait {
+  tile: number;
+  name: string;
+  live?: number;
+  tai: number;
+}
+
+export interface InspectDiscard {
+  tile: number;
+  name: string;
+  shanten_after: number;
+  live: number;
+  best_tai?: number | null;
+  waits?: InspectWait[];
+}
+
+export interface InspectResult {
+  tiles: number;
+  melds: number;
+  profile: string;
+  shanten: number;
+  hand: string[];
+  win?: { tai: number; items: { id: string; name: string; tai: number }[] };
+  waits?: InspectWait[];
+  discards?: InspectDiscard[];
+}
+
+export const inspect = {
+  run: (body: {
+    hand: string;
+    melds?: string;
+    profile?: string | null;
+    seat_wind?: number;
+    round_wind?: number;
+    self_draw?: boolean;
+    win?: string | null;
+  }) => api<InspectResult>("/inspect", { method: "POST", json: body }),
+  profiles: () =>
+    api<{ name: string; description: string; patterns: Record<string, { name: string; tai: number }> }[]>(
+      "/inspect/profiles",
+    ),
+};

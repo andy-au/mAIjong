@@ -25,6 +25,9 @@ htmlcov/
 dist/
 build/
 
+# Reference oracle (downloaded jar, not part of the source)
+.reference/
+
 # Node
 node_modules/
 .next/
