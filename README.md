@@ -422,6 +422,35 @@ uv run python -m ai.training.duplicate ppo:checkpoints/ppo_v7.pt \
 
 前段模型的區間大量重疊，不能僅依名次宣稱其中一個明顯較強。這份快照中的 `lv5` 名稱仍指**舊的**規則參數；當前正式 Lv5 對應 `cem_v1` 的晉升紀錄。CEM 候選在未見牌局上對舊 Lv5 的三批配對結果分別是 +2.9、+7.7、+8.4 點／手（共 36,000 副配對牌局，合併約 +6.3 ± 1.8）。重複在相同 seed 上調參會對牌局過擬合；新的結論應換 seed 再驗證。
 
+### 本 fork 的重調參結果（2026-12-07）
+
+台數表換成 `taiwan-standard` 之後，獎勵函數跟著變了，舊的規則參數是在上游台數表下調的，**必須重測**。本 fork 因此重跑一次交叉熵搜尋（`ai.training.cem_tune`，20 代 × 8 族群 × 500 副），並在**搜尋範圍外**的牌局上複驗：
+
+| 比較 | 每手差 | 95% 誤差 | t 值 | 牌局數 |
+| --- | ---: | ---: | ---: | ---: |
+| 重調參 vs 純規則 | −1.5 | ±4.8 | −0.31 | 4,000 |
+| 舊參數 vs 純規則 | −2.1 | ±4.7 | −0.45 | 4,000 |
+| 重調參 vs 舊參數（同批牌） | +0.6 | ±4.3 | +0.15 | 4,000 |
+| 重調參 vs 舊參數（換 seed、混合對手） | +2.7 | ±5.4 | +0.50 | 4,000 |
+
+**結論要老實講：調參在未見牌局上沒有顯著優勢**（|t| 都小於 0.6）。搜尋過程中最佳候選曾顯示 +23 點／手，但那是 160 次評估中的最大值——被選中的那一個本身就被過擬合了，所以真正該看的是外面的那一組數字。
+
+新的參數取代舊參數的理由只有兩個：它是照**現行台數表**調的，而且配對複驗從未比舊的差。完整紀錄（含舊參數備份）在 [`checkpoints/rule_cem_v2.json`](checkpoints/rule_cem_v2.json)，`ai/agents/__init__.py` 的 `LEVEL5_PARAMS` 與 `ai/ladder.py` 的 `LV5_SPEC` 都已同步。
+
+天梯（`ai.ladder`，12,000 手，`lv3 = 1500` 錨點）：
+
+| 代理 | Elo（95% CI） | 每手相對淨得分 | 胡牌率 |
+| --- | ---: | ---: | ---: |
+| `lv5_old`（舊參數） | 1611（1594–1628） | +72.8 | 33.2% |
+| `cem_v2`（重調參） | 1603（1588–1619） | +65.2 | 32.2% |
+| `rule`（純規則） | 1602（1586–1617） | +64.6 | 32.5% |
+| `lv4` | 1572（1556–1591） | +43.2 | 27.6% |
+| `lv3`（錨點） | 1500 | −19.8 | 18.2% |
+| `lv2` | 1422（1408–1438） | −70.2 | 9.2% |
+| `random` | 1202（1185–1220） | −155.9 | 0.0% |
+
+三個規則型代理（舊參數／重調參／純規則）落在彼此的信賴區間裡，**分不出高下**；天梯能分出的，是難度階梯本身（lv2 → lv3 → lv4 → 規則型 → 隨機）。也就是說，平台目前的難度分級是真的，調參不是。
+
 ### 如何解讀評估
 
 - **胡牌率**衡量成為贏家的頻率，並未完整包含台數與支付風險。
@@ -454,7 +483,13 @@ uv run python -m taiwan_mahjong_sdk.cli pack --agent my_agent.py:MyAgent \
 uv run python -m taiwan_mahjong_sdk.cli validate submission.zip
 ~~~
 
-將 `submission.zip` 上傳至網站的「社群 AI」，通過 10 手驗證後會進入競技場；封裝可包含 `model.pt`，額外需求僅允許 `torch` 與 `numpy`。SDK 可於 `sdk/` 獨立安裝，要求 Python 3.10+，詳見 [SDK 設定](sdk/pyproject.toml)。
+將 `submission.zip` 上傳至網站的「社群 AI」，通過 10 手驗證後會進入競技場；封裝可包含 `model.pt`，額外需求僅允許 `torch` 與 `numpy`。SDK 可於 `sdk/` 獨立安裝，要求 Python 3.12+，詳見 [SDK 設定](sdk/pyproject.toml)。
+
+> **套件名稱（fork 專用）**：本 fork 在 PyPI 上改用 `taiwan-mahjong-platform`、
+> `taiwan-mahjong-engine`、`taiwan-mahjong-sdk` 三個名稱，命令列為
+> `taiwan-mahjong`。上游 mAIjong 會用 `maijong`／`maijong-engine`／`maijong-sdk`
+> 發布，兩邊不搶同一個 PyPI 專案名。引擎的頂層 import 名稱仍是 `engine`
+> （上游設計），所以 `from engine.actions import ...` 照常可用。
 
 ### 提交協定與驗證邊界
 

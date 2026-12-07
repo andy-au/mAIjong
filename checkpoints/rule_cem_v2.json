@@ -1,0 +1,88 @@
+{
+  "params": {
+    "w_shanten": 9.7702,
+    "w_live": 0.1157,
+    "honor_discard": 0.0273,
+    "ting_bonus": 0.6735,
+    "declare": "always",
+    "calls": "shanten",
+    "value_pon": 0.0631,
+    "call_pon_max": 5,
+    "call_chi_max": 9,
+    "toitoi": 0,
+    "toitoi_w": 0.8194,
+    "value_keep": 0.4791,
+    "flush": 0,
+    "flush_far": 3.1739,
+    "flush_near": 12.1446,
+    "fold_ready": 3.0212,
+    "fold_one": 8.8537,
+    "fold_far": 38.1993,
+    "late_wall": 23,
+    "fold_late_near": 1.2127,
+    "fold_late_far": 2.885,
+    "threat_melds": 4,
+    "threat_turn": 0,
+    "threat_scale": 0.4836,
+    "danger_model": "",
+    "dm_ready": 10.0,
+    "dm_one": 25.0,
+    "dm_far": 60.0,
+    "dm_always": true,
+    "dm_scale": 2.0
+  },
+  "profile": "taiwan-standard",
+  "tuned_by": "ai.training.cem_tune",
+  "command": "python -m ai.training.cem_tune --out runs/cem/taiwan-v2 --generations 20 --pop 8 --elite 3 --deals 500 --workers 9",
+  "search_deal_range": "20,000,000 + generation * 100,000",
+  "generations": 20,
+  "population": 8,
+  "elite": 3,
+  "deals_per_generation": 500,
+  "held_out_evaluation": {
+    "tool": "ai.training.duplicate",
+    "note": "Deals outside the search range.  The CEM fitness of the best candidate was +23 points/hand inside the search, but that is the maximum of 160 evaluations on fresh deals: the selection itself is overfitted, so the held-out number is the honest one.",
+    "vs_rule_seed70000": {
+      "points_per_hand": -1.5,
+      "stderr": 4.8,
+      "t": -0.31,
+      "deals": 4000
+    },
+    "vs_rule_seed70000_v1_params": {
+      "points_per_hand": -2.1,
+      "stderr": 4.7,
+      "t": -0.45,
+      "deals": 4000
+    },
+    "vs_v1_params_seed70000": {
+      "points_per_hand": 0.6,
+      "stderr": 4.3,
+      "t": 0.15,
+      "deals": 4000
+    },
+    "vs_v1_params_seed90000_mixed_opponents": {
+      "points_per_hand": 2.7,
+      "stderr": 5.4,
+      "t": 0.5,
+      "deals": 4000
+    },
+    "conclusion": "Under the taiwan-standard tai table the tuning shows no significant advantage over the plain rule agent (|t| < 0.6 everywhere).  These parameters replace the v1 ones only because they were tuned against the current rules table and are never worse than the stale ones."
+  },
+  "previous_params": {
+    "w_shanten": 8.9362,
+    "w_live": 0.0853,
+    "honor_discard": 0.1603,
+    "ting_bonus": 0.5166,
+    "value_pon": 0.2447,
+    "flush_far": 5.3785,
+    "flush_near": 14.1263,
+    "fold_ready": 4.2321,
+    "fold_one": 7.1861,
+    "fold_far": 37.6972,
+    "late_wall": 30,
+    "fold_late_near": 1.4033,
+    "fold_late_far": 4.2173,
+    "threat_turn": 18,
+    "threat_scale": 0.5941
+  }
+}

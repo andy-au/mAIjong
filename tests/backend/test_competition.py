@@ -58,6 +58,38 @@ def test_arena_leaderboard_seasons_and_challenge(client, tmp_path, monkeypatch):
     assert len(past["rows"]) == 4
 
 
+def test_the_arena_scores_with_the_platform_rules(client, monkeypatch):
+    """The competition platform must play with the platform's rules profile.
+
+    Modified in this fork: the default profile is "taiwan-standard", not the frozen
+    upstream baseline, so a tai recorded by the arena has to come from the new table.
+    """
+    from sqlalchemy import select
+
+    from backend import db as dbmod
+    from backend.arena import ensure_house_agents
+    from backend.models import Game
+    from engine.game import new_game
+    from engine.profile import get_profile
+
+    assert new_game(seed=1).rules.profile == "taiwan-standard"
+    values = get_profile("taiwan-standard").to_dict()["values"]
+    with dbmod.session_factory()() as db:
+        ensure_house_agents(db)
+        db.add(Agent(name="官方 Bot 練習", owner_id=None, manifest={"house": "lv2"},
+                     status="ACTIVE"))  # a fourth table so a match can be formed
+        db.commit()
+        assert run_arena_match(db, seed=7) is not None
+        games = db.scalars(select(Game)).all()
+    assert games
+    checked = 0
+    for g in games:
+        for it in (g.result or {}).get("tai_breakdown") or []:
+            assert it["tai"] == values[it["id"]], f"{it['id']} was scored with another table"
+            checked += 1
+    assert checked, "no hand was scored, the test proves nothing"
+
+
 def test_model_hash_mismatch_bans(client, tmp_path, monkeypatch):
     monkeypatch.setattr("backend.routers.agents.agents_dir", lambda: tmp_path / "agents")
     token, _ = register(client)

@@ -35,8 +35,12 @@ from engine.game import Phase, acting_players, apply_action, get_legal_actions, 
 LADDER_SEED = 910_000
 ANCHOR = "lv3"
 
-LV5_SPEC = ("rulex:flush=13,declare=4,threat_melds=3,threat_turn=12,"
-            "fold_late_near=3.2,fold_ready=2.0")
+LV5_SPEC = ("rulex:w_shanten=9.7702,w_live=0.1157,honor_discard=0.0273,ting_bonus=0.6735,"
+            "declare=always,calls=shanten,value_pon=0.0631,call_pon_max=5,call_chi_max=9,"
+            "toitoi=0,toitoi_w=0.8194,value_keep=0.4791,flush=0,flush_far=3.1739,"
+            "flush_near=12.1446,fold_ready=3.0212,fold_one=8.8537,fold_far=38.1993,"
+            "late_wall=23,fold_late_near=1.2127,fold_late_far=2.885,threat_melds=4,"
+            "threat_turn=0,threat_scale=0.4836")
 
 # name -> agent spec; every checkpoint kept in the repository plus the built-in bots
 DEFAULT_POOL: dict[str, str] = {
