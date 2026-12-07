@@ -94,7 +94,7 @@ export const TAI_EN: Record<string, string> = {
   T27: "Four concealed pungs", T28: "Three concealed pungs", T29: "All pungs", T30: "All chows",
   T31: "Fully exposed", T32: "Half exposed", T33: "Closed wait", T34: "Edge wait",
   T35: "Pair wait", T36: "Robbing the kong", T37: "Win on kong replacement",
-  T38: "Last tile draw",
+  T38: "Last tile draw", T39: "Ready from the deal (heavenly)", T40: "Last discard",
 };
 
 export function taiName(id: string, zhName: string, locale: Locale = useLocale.getState().locale) {

@@ -95,6 +95,8 @@ export interface RoomInfo {
     base_points: number;
     tai_points: number;
     tai_cap: number | null;
+    /** rules profile (the tai table) the room plays with */
+    profile?: string;
     bot_levels: (number | null)[];
   };
   match: {
