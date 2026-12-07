@@ -1,0 +1,108 @@
+{
+  "name": "maijong-compat",
+  "version": 1,
+  "description": "相容模式：重現上游 mAIjong 的計分行為（含其已知缺陷），作為回歸基準。唯一例外：上游把河底撈魚誤標為海底撈月（T38），本 fork 改用正確的 T40，台數相同。",
+  "settlement": {
+    "base_points": 100,
+    "tai_points": 50,
+    "tai_cap": null
+  },
+  "values": {
+    "T00": 0,
+    "T01": 1,
+    "T02": 1,
+    "T03": 1,
+    "T04": 1,
+    "T05": 1,
+    "T06": 3,
+    "T07": 1,
+    "T08": 1,
+    "T09": 1,
+    "T10": 1,
+    "T11": 2,
+    "T12": 4,
+    "T13": 8,
+    "T14": 8,
+    "T15": 24,
+    "T16": 16,
+    "T17": 8,
+    "T18": 4,
+    "T19": 16,
+    "T20": 8,
+    "T21": 8,
+    "T22": 4,
+    "T23": 8,
+    "T24": 8,
+    "T25": 4,
+    "T26": 8,
+    "T27": 5,
+    "T28": 2,
+    "T29": 4,
+    "T30": 2,
+    "T31": 2,
+    "T32": 1,
+    "T33": 1,
+    "T34": 1,
+    "T35": 1,
+    "T36": 1,
+    "T37": 1,
+    "T38": 1,
+    "T39": 16,
+    "T40": 1
+  },
+  "context_values": {
+    "T04": {
+      "earth_ting": 2
+    }
+  },
+  "supersedes": {
+    "T06": [
+      "T05",
+      "T04"
+    ],
+    "T15": [],
+    "T16": [],
+    "T18": [
+      "T03",
+      "T05",
+      "T06"
+    ],
+    "T19": [
+      "T07",
+      "T08",
+      "T20"
+    ],
+    "T21": [
+      "T09",
+      "T22"
+    ],
+    "T22": [
+      "T09"
+    ],
+    "T23": [
+      "T29"
+    ],
+    "T26": [
+      "T27",
+      "T28"
+    ],
+    "T27": [
+      "T28"
+    ]
+  },
+  "disabled": [
+    "T39",
+    "T40"
+  ],
+  "policies": {
+    "pinghu_requires_menzen": false,
+    "huagang_stacks_zhenghua": false,
+    "earth_ting_from_deal": false
+  },
+  "rules": {
+    "min_tai": 0,
+    "double_ron": false,
+    "guoshui_blocks_self_draw": true,
+    "baxian_standalone_win": true
+  }
+}

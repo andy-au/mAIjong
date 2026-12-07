@@ -66,6 +66,21 @@ class Meld:
         )
 
 
+def meld_counts(melds: list[Meld] | tuple[Meld, ...]) -> list[int]:
+    """The per-kind number of tiles that are already committed to melds.
+
+    Modified in this fork: the meld-aware shanten needs to know how many copies
+    of every kind the melds have taken out of the wall.  A kong holds four
+    physical tiles (three of them count as the group), a pon three, a chi one
+    of each of its three kinds.
+    """
+    counts = [0] * 34
+    for meld in melds:
+        for tile in meld.tiles:
+            counts[tile] += 1
+    return counts
+
+
 def add_tile(hand: list[int], tile: int) -> list[int]:
     out = list(hand)
     insort(out, tile)

@@ -10,7 +10,16 @@ COPY sdk ./sdk
 COPY backend ./backend
 COPY alembic.ini ./
 RUN uv sync --frozen --extra backend --no-dev
+# Modified in this fork: the container no longer runs as root; a non-root `app` user
+# owns the writable paths, and a HEALTHCHECK reports liveness to compose.
 # run straight from the virtualenv: `uv run` would re-sync the environment at start-up
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
+# Drop root: the app needs no privileged ports and writes only to the mounted volumes.
+RUN useradd --create-home --uid 10001 app \
+ && mkdir -p /data/replays /data/app \
+ && chown -R app:app /data /app
+USER app
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=12 \
+  CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/healthz', timeout=3).status==200 else 1)"
 CMD ["sh", "-c", "alembic upgrade head && uvicorn backend.main:app --host 0.0.0.0 --port 8000"]

@@ -53,6 +53,95 @@ def is_win(hand_34: list[int], n_melds: int) -> bool:
     return is_complete(hand_34, n_melds)
 
 
+# ---------------------------------------------------------------------------
+# table-free completeness / tenpai checks
+#
+# Added in this fork: `engine.shanten` answers these questions from precomputed
+# binary tables, which the scoring path then depends on implicitly (a 505 KB file
+# shipped with the package).  The functions below are plain recursion over the 34
+# tile counts: slower than a table lookup, but they need no data files, and the
+# scoring path only asks the question once per hand.
+# ---------------------------------------------------------------------------
+
+
+def can_form(counts: list[int], melds_left: int, pair_left: bool) -> bool:
+    """Can the tile counts be split into `melds_left` melds and (maybe) one pair?
+
+    `counts` is modified in place and restored before returning.
+    """
+    i = 0
+    while i < 34 and counts[i] == 0:
+        i += 1
+    if i == 34:
+        return melds_left == 0 and not pair_left
+    if counts[i] >= 3:  # triplet
+        counts[i] -= 3
+        ok = can_form(counts, melds_left - 1, pair_left)
+        counts[i] += 3
+        if ok:
+            return True
+    if i < 27 and i % 9 <= 6 and counts[i + 1] and counts[i + 2]:  # sequence
+        counts[i] -= 1
+        counts[i + 1] -= 1
+        counts[i + 2] -= 1
+        ok = can_form(counts, melds_left - 1, pair_left)
+        counts[i] += 1
+        counts[i + 1] += 1
+        counts[i + 2] += 1
+        if ok:
+            return True
+    if pair_left and counts[i] >= 2:  # the pair
+        counts[i] -= 2
+        ok = can_form(counts, melds_left, False)
+        counts[i] += 2
+        if ok:
+            return True
+    return False
+
+
+def is_complete_plain(hand_34: list[int], n_melds: int) -> bool:
+    """Table-free version of `is_complete`: (5 - n_melds) melds plus one pair."""
+    counts = list(hand_34)
+    need = 5 - n_melds
+    if sum(counts) != 3 * need + 2:
+        return False
+    return can_form(counts, need, True)
+
+
+def winning_tiles(
+    hand_34: list[int], n_melds: int, fixed: list[int] | None = None
+) -> list[int]:
+    """Tiles that complete the hand (a 3n+1 concealed part), table-free.
+
+    This is the same question `engine.ting.waiting_tiles` answers with the
+    precomputed shanten tables; the scoring path uses this one instead so that it
+    does not depend on a binary data file.
+
+    Modified in this fork: `fixed` is the per-kind number of tiles the melds
+    already hold, so that a tile the wall has run out of is not offered.
+    """
+    counts = list(hand_34)
+    need = 5 - n_melds
+    if sum(counts) != 3 * need + 1:
+        return []
+    out: list[int] = []
+    for t in range(34):
+        if counts[t] + (fixed[t] if fixed else 0) >= 4:
+            continue
+        counts[t] += 1
+        if can_form(counts, need, True):
+            out.append(t)
+        counts[t] -= 1
+    return out
+
+
+def is_tenpai_plain(
+    hand_34: list[int], n_melds: int, fixed: list[int] | None = None
+) -> bool:
+    """Table-free tenpai check for a 3n+1 concealed part."""
+    return bool(winning_tiles(hand_34, n_melds, fixed))
+
+
 def decompositions(hand_34: list[int], n_melds: int) -> list[Decomposition]:
     """All distinct ways to split a complete concealed part into groups + pair."""
     need = 5 - n_melds

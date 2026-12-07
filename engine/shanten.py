@@ -106,36 +106,137 @@ def _need(n_melds: int) -> int:
     return need
 
 
-def tiles_needed(hand_34: list[int], n_melds: int = 0) -> int:
-    """Minimum tiles to add so the hand contains (5 - n_melds) melds and a pair."""
+# ---------------------------------------------------------------------------
+# meld-aware shanten
+#
+# Modified in this fork: the lookup tables apply the four-copy limit as if the
+# melds had not taken any tiles out of the wall.  A hand with melds therefore
+# got an optimistic shanten number and waiting tiles that cannot be drawn.
+#
+# The meld-aware path computes the same quantity with a per-kind limit of
+# ``4 - fixed[kind]``: a suit that no meld touches still uses the O(1) table,
+# a suit a meld touches is solved by the reference implementation's per-suit
+# dynamic program.
+# ---------------------------------------------------------------------------
+
+_INF = 100
+
+
+def _suit_view(
+    hand_34: list[int], fixed: list[int], k: int
+) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """The counts and the remaining copy limits of part k."""
+    s = _START[k]
+    counts = tuple(hand_34[s : s + _SIZE[k]])
+    caps = tuple(4 - fixed[s + i] for i in range(_SIZE[k]))
+    return counts, caps
+
+
+@lru_cache(maxsize=8192)
+def _dp_part(counts: tuple[int, ...], caps: tuple[int, ...], need: int, with_seq: bool) -> Vec:
+    """Cost vectors of a single suit, honouring the per-kind copy limits.
+
+    A port of the reference implementation's per-suit dynamic program: a rank
+    may not use more than ``caps[r]`` copies, and the cost of a shape is the
+    number of tiles that still have to be drawn.  The returned vectors have
+    the same meaning as the lookup table's: the cost of forming ``m`` groups
+    of this suit without the pair, and with the pair.
+    """
+    states: dict[tuple[int, int, int, int], int] = {(0, 0, 0, 0): 0}
+    for r, count in enumerate(counts):
+        cap = caps[r]
+        updated: dict[tuple[int, int, int, int], int] = {}
+        can_seq = with_seq and r <= 6
+        for (carry, nxt, groups, pairs), cost in states.items():
+            max_seq = min(4, need - groups) if can_seq else 0
+            for seq in range(max_seq + 1):
+                for trip in (0, 1):
+                    groups2 = groups + seq + trip
+                    if groups2 > need:
+                        continue
+                    used = carry + seq + 3 * trip
+                    for pair in (0, 1):
+                        pairs2 = pairs + pair
+                        if pairs2 > 1:
+                            continue
+                        target = used + 2 * pair
+                        if target > cap:
+                            continue
+                        key = (nxt + seq, seq, groups2, pairs2)
+                        missing = target - count
+                        value = cost + (missing if missing > 0 else 0)
+                        if value < updated.get(key, _INF):
+                            updated[key] = value
+        states = updated
+    cost0 = [_INF] * (need + 1)
+    cost1 = [_INF] * (need + 1)
+    for (carry, nxt, groups, pairs), cost in states.items():
+        if carry or nxt:
+            continue
+        if pairs == 0:
+            if cost < cost0[groups]:
+                cost0[groups] = cost
+        elif cost < cost1[groups]:
+            cost1[groups] = cost
+    return cost0, cost1
+
+
+def _part_of(k: int, counts: list[int], idx: int, fixed: list[int] | None, need: int) -> Vec:
+    """The cost vector of part k, from the table or from the dynamic program."""
+    if fixed is None:
+        return _part(k, idx, need)
+    suit_counts, caps = _suit_view(counts, fixed, k)
+    if all(cap == 4 for cap in caps):
+        return _part(k, idx, need)
+    return _dp_part(suit_counts, caps, need, k < 3)
+
+
+def _parts(counts: list[int], fixed: list[int] | None, need: int) -> list[Vec]:
+    idx = _indices(counts)
+    return [_part_of(k, counts, idx[k], fixed, need) for k in range(4)]
+
+
+def _total(parts: list[Vec]) -> int:
+    """The cost of all the melds and the pair, from the four parts."""
+    acc = _combine(parts[0], parts[1])
+    acc = _combine(acc, parts[2])
+    return _final(acc, parts[3])
+
+
+def tiles_needed(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None) -> int:
+    """Minimum tiles to add so the hand contains (5 - n_melds) melds and a pair.
+
+    fixed: the per-kind number of tiles the melds have taken out of the wall
+    (see engine.hand.meld_counts).  Without it the four-copy limit is applied
+    as if no meld existed.
+    """
     need = _need(n_melds)
-    idx = _indices(hand_34)
-    acc = _combine(_part(0, idx[0], need), _part(1, idx[1], need))
-    acc = _combine(acc, _part(2, idx[2], need))
-    return _final(acc, _part(3, idx[3], need))
+    return _total(_parts(hand_34, fixed, need))
 
 
-def shanten(hand_34: list[int], n_melds: int = 0) -> int:
+def shanten(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None) -> int:
     """-1 = complete, 0 = tenpai, 1 = one away, …
 
     hand_34: 34-length count vector of concealed tiles (melds and concealed kongs excluded).
     n_melds: number of declared sets (chi/pon/kong, including concealed kongs).
+    fixed: per-kind number of tiles the melds hold (engine.hand.meld_counts).
     """
-    return tiles_needed(hand_34, n_melds) - 1
+    return tiles_needed(hand_34, n_melds, fixed) - 1
 
 
-def is_complete(hand_34: list[int], n_melds: int = 0) -> bool:
-    return shanten(hand_34, n_melds) == -1
+def is_complete(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None) -> bool:
+    return shanten(hand_34, n_melds, fixed) == -1
 
 
 class _Hand:
     """Part vectors of a hand with cached combinations of the unchanged parts."""
 
-    def __init__(self, hand_34: list[int], n_melds: int) -> None:
-        self.counts = hand_34
+    def __init__(self, hand_34: list[int], n_melds: int, fixed: list[int] | None = None) -> None:
+        self.counts = list(hand_34)
         self.need = _need(n_melds)
-        self.idx = _indices(hand_34)
-        self.parts = [_part(k, self.idx[k], self.need) for k in range(4)]
+        self.fixed = fixed
+        self.idx = _indices(self.counts)
+        self.parts = [_part_of(k, self.counts, self.idx[k], fixed, self.need) for k in range(4)]
         self._rest1: dict[int, Vec] = {}
         self._rest2: dict[tuple[int, int], Vec] = {}
 
@@ -156,37 +257,62 @@ class _Hand:
     def cost(self) -> int:
         return _final(self.rest1(3), self.parts[3])
 
+    def _part_with(self, k: int, changes: list[tuple[int, int]]) -> Vec:
+        """Part k after the given tile counts changed."""
+        if self.fixed is None:
+            idx = self.idx[k]
+            for t, d in changes:
+                idx += d * _POW5[POS_OF[t]]
+            return _part(k, idx, self.need)
+        s = _START[k]
+        counts = list(self.counts[s : s + _SIZE[k]])
+        for t, d in changes:
+            counts[t - s] += d
+        caps = tuple(4 - self.fixed[s + i] for i in range(_SIZE[k]))
+        if all(cap == 4 for cap in caps):
+            idx = self.idx[k]
+            for t, d in changes:
+                idx += d * _POW5[POS_OF[t]]
+            return _part(k, idx, self.need)
+        return _dp_part(tuple(counts), caps, self.need, k < 3)
+
     def cost_with(self, delta: dict[int, int]) -> int:
         """Cost after changing tile counts by delta (tile → ±n)."""
-        changed: dict[int, int] = {}
+        changed: dict[int, list[tuple[int, int]]] = {}
         for t, d in delta.items():
-            k = PART_OF[t]
-            changed[k] = changed.get(k, self.idx[k]) + d * _POW5[POS_OF[t]]
+            changed.setdefault(PART_OF[t], []).append((t, d))
         ks = sorted(changed)
         if len(ks) == 1:
             k = ks[0]
-            return _final(self.rest1(k), _part(k, changed[k], self.need))
+            return _final(self.rest1(k), self._part_with(k, changed[k]))
         if len(ks) == 2:
             j, k = ks
-            acc = _combine(self.rest2(j, k), _part(j, changed[j], self.need))
-            return _final(acc, _part(k, changed[k], self.need))
-        vecs = [_part(k, changed.get(k, self.idx[k]), self.need) for k in range(4)]
+            acc = _combine(self.rest2(j, k), self._part_with(j, changed[j]))
+            return _final(acc, self._part_with(k, changed[k]))
+        vecs = [self._part_with(k, changed.get(k, [])) for k in range(4)]
         return _final(_combine(_combine(vecs[0], vecs[1]), vecs[2]), vecs[3])
 
 
-def uke_ire(hand_34: list[int], n_melds: int = 0) -> list[int]:
+def uke_ire(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None) -> list[int]:
     """Tiles whose draw lowers the shanten number of a 3n+1 hand.
 
-    For a tenpai hand these are exactly the winning tiles.
+    For a tenpai hand these are exactly the winning tiles.  A tile the melds
+    already hold four copies of can never be drawn.
     """
-    h = _Hand(hand_34, n_melds)
+    h = _Hand(hand_34, n_melds, fixed)
     base = h.cost()
-    return [t for t in range(34) if hand_34[t] < 4 and h.cost_with({t: 1}) < base]
+    return [
+        t
+        for t in range(34)
+        if hand_34[t] + (fixed[t] if fixed else 0) < 4 and h.cost_with({t: 1}) < base
+    ]
 
 
-def discard_table(hand_34: list[int], n_melds: int = 0) -> dict[int, tuple[int, list[int]]]:
+def discard_table(
+    hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None
+) -> dict[int, tuple[int, list[int]]]:
     """For each tile in a 3n+2 hand: (shanten after discarding it, its effective tiles)."""
-    h = _Hand(hand_34, n_melds)
+    h = _Hand(hand_34, n_melds, fixed)
     out: dict[int, tuple[int, list[int]]] = {}
     for d in range(34):
         if not hand_34[d]:
@@ -195,7 +321,7 @@ def discard_table(hand_34: list[int], n_melds: int = 0) -> dict[int, tuple[int, 
         uke = []
         for t in range(34):
             have = hand_34[t] - (1 if t == d else 0)
-            if have >= 4:
+            if have + (fixed[t] if fixed else 0) >= 4:
                 continue
             delta = {d: -1}
             delta[t] = delta.get(t, 0) + 1
@@ -205,7 +331,9 @@ def discard_table(hand_34: list[int], n_melds: int = 0) -> dict[int, tuple[int, 
     return out
 
 
-def shanten_after_discards(hand_34: list[int], n_melds: int = 0) -> dict[int, int]:
+def shanten_after_discards(
+    hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None
+) -> dict[int, int]:
     """Shanten after discarding each tile of a 3n+2 hand (cheap: no effective tiles)."""
-    h = _Hand(hand_34, n_melds)
+    h = _Hand(hand_34, n_melds, fixed)
     return {d: h.cost_with({d: -1}) - 1 for d in range(34) if hand_34[d]}

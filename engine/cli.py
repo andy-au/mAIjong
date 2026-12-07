@@ -14,6 +14,7 @@ from typing import Any
 from engine import tiles
 from engine.actions import Action, ActionType
 from engine.game import GameState, Phase, acting_players, apply_action, get_legal_actions
+from engine.hand import meld_counts
 from engine.match import finish_hand, new_match, ranks, start_hand
 from engine.shanten import shanten, uke_ire
 from engine.ting import waiting_tiles
@@ -43,6 +44,9 @@ def greedy_action(s: GameState, p: int, rng: random.Random) -> Action:
         return by_type[ActionType.HU][0]
     n_melds = len(s.melds[p])
     counts = tiles.to_counts(s.hands[p])
+    # Modified in this fork: the melds hold copies of their own, so the shanten
+    # and the effective tiles have to know about them.
+    fixed = meld_counts(s.melds[p])
 
     if s.phase is Phase.DISCARD:
         best: tuple[int, int, float] | None = None
@@ -52,7 +56,11 @@ def greedy_action(s: GameState, p: int, rng: random.Random) -> Action:
                 continue
             assert a.tile is not None
             counts[a.tile] -= 1
-            key = (shanten(counts, n_melds), -len(uke_ire(counts, n_melds)), rng.random())
+            key = (
+                shanten(counts, n_melds, fixed),
+                -len(uke_ire(counts, n_melds, fixed)),
+                rng.random(),
+            )
             counts[a.tile] += 1
             if best is None or key < best:
                 best, choice = key, a
@@ -64,12 +72,14 @@ def greedy_action(s: GameState, p: int, rng: random.Random) -> Action:
     # responses: call only when it lowers shanten
     assert s.last_discard is not None
     _, t = s.last_discard
-    base = shanten(counts, n_melds)
+    base = shanten(counts, n_melds, fixed)
     for a in legal:
         if a.type is ActionType.PON:
             c = list(counts)
             c[t] -= 2
-            if _best_after_call(c, n_melds + 1) < base:
+            after = list(fixed)
+            after[t] += 3  # the pon holds three copies of the called tile
+            if _best_after_call(c, n_melds + 1, after) < base:
                 return a
     for a in legal:
         if a.type in (ActionType.CHI_LOW, ActionType.CHI_MID, ActionType.CHI_HIGH):
@@ -78,17 +88,20 @@ def greedy_action(s: GameState, p: int, rng: random.Random) -> Action:
             c = list(counts)
             c[t + off[0]] -= 1
             c[t + off[1]] -= 1
-            if _best_after_call(c, n_melds + 1) < base:
+            after = list(fixed)
+            after[t + off[0]] += 1
+            after[t + off[1]] += 1
+            if _best_after_call(c, n_melds + 1, after) < base:
                 return a
     return Action(ActionType.PASS)
 
 
-def _best_after_call(counts: list[int], n_melds: int) -> int:
+def _best_after_call(counts: list[int], n_melds: int, fixed: list[int]) -> int:
     best = 99
     for t in range(34):
         if counts[t]:
             counts[t] -= 1
-            best = min(best, shanten(counts, n_melds))
+            best = min(best, shanten(counts, n_melds, fixed))
             counts[t] += 1
     return best
 
@@ -144,10 +157,12 @@ def ask_human(s: GameState, p: int) -> Action:
         print(f"{SEAT_NAMES[d]} 打出 {tiles.name(t)}")
     counts = tiles.to_counts(s.hands[p])
     n_melds = len(s.melds[p])
+    # Modified in this fork: the melds hold copies, so the shanten knows about them.
+    fixed = meld_counts(s.melds[p])
     if s.phase is Phase.DISCARD:
-        print(f"向聽數：{shanten(counts, n_melds)}")
+        print(f"向聽數：{shanten(counts, n_melds, fixed)}")
     else:
-        waits = waiting_tiles(counts, n_melds)
+        waits = waiting_tiles(counts, n_melds, fixed)
         if waits:
             print(f"聽：{tiles.names(waits)}")
     for i, a in enumerate(legal):

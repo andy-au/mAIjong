@@ -1,8 +1,26 @@
+# Modified in this fork: requires-python corrected to >=3.12 (engine uses enum.StrEnum,
+# so a 3.10 install fails at import time).
+#
+# The top-level "engine" package name is deliberately left as upstream had it: the
+# published maijong-sdk depends on this distribution providing "engine", and
+# sdk/maijong_sdk/*.py imports it as "from engine.actions import ...". The root
+# project also ships an "engine" package, but the root project is never published to
+# PyPI, so the two are never installed into the same environment.
+#
+# NOTE: the root project now ships the same "engine" package *and* the rules
+# profiles, so installing both distributions into one environment overwrites the
+# same files.  The contents are built from the same source tree, so this is
+# harmless, but the plan is to delete this directory once the fork's own
+# distribution name has been chosen (the upstream names "maijong", "maijong-engine"
+# and "maijong-sdk" are taken).
 [project]
 name = "maijong-engine"
 version = "0.1.0"
 description = "Taiwanese 16-tile mahjong rule engine used by mAIjong."
-requires-python = ">=3.10"
+# Upstream declared ">=3.10", but engine/actions.py and engine/hand.py use enum.StrEnum
+# (3.11+), so a 3.10 install would fail at import time. Corrected to match the root
+# project's requirement.
+requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 authors = [{ name = "ShiYu Huang (黃士育)" }]
 dependencies = []
@@ -16,3 +34,6 @@ bypass-selection = true
 
 [tool.hatch.build.targets.wheel.force-include]
 "../../engine" = "engine"
+# Modified in this fork: the rules profiles live outside the package tree, so they
+# are shipped next to the engine (engine/profiles) and found by engine.profile.
+"../../config/profiles" = "engine/profiles"

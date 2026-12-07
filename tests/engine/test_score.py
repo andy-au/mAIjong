@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from engine import tiles
 from engine.hand import Meld, MeldType
+from engine.profile import get_profile
 from engine.score import (
     FlowerWin,
     ScoringRules,
@@ -16,6 +17,17 @@ from engine.score import (
 
 P = tiles.parse
 EAST, SOUTH, WEST, NORTH = 0, 1, 2, 3
+
+# This module is the frozen regression baseline of the *upstream* tai table.
+# The engine's default profile is "taiwan-standard" (see engine/profile.py); the
+# behaviour asserted here is the "maijong-compat" profile, which reproduces it
+# exactly.  The standard profile has its own tests in tests/engine/test_profiles.py.
+PROFILE = get_profile("maijong-compat")
+
+
+def rules(**kw) -> ScoringRules:
+    kw.setdefault("tai_cap", None)
+    return ScoringRules(100, 50, kw["tai_cap"], "maijong-compat")
 
 
 def meld(kind: MeldType, text: str) -> Meld:
@@ -62,7 +74,7 @@ def ctx(
 
 def ids(c: WinContext) -> dict[str, int]:
     out: dict[str, int] = {}
-    for i in score_hand(c).items:
+    for i in score_hand(c, PROFILE).items:
         out[i.id] = out.get(i.id, 0) + i.tai
     return out
 
@@ -81,8 +93,8 @@ def test_seven_rob_one_case1_official():
     )
     got = ids(c)
     assert got == {"T37": 1, "T09": 1, "T07": 1, "T08": 1, "T29": 4, "T25": 4, "T27": 5, "T14": 8}
-    assert score_hand(c).tai == 25
-    s = settle(c)
+    assert score_hand(c, PROFILE).tai == 25
+    s = settle(c, rules())
     assert s.payers == [3]
 
 
@@ -97,7 +109,7 @@ def test_seven_rob_one_case2_official():
     )
     hand = {k: v for k, v in ids(c).items() if k != "T14"}
     assert hand == {"T37": 1, "T06": 3, "T09": 1, "T07": 1, "T08": 1, "T28": 2}
-    s = settle(c, ScoringRules(100, 50))
+    s = settle(c, rules())
     assert sorted(s.payers) == [0, 1, 3]
     assert s.tai_by_payer == {0: 9 + 3 + 1, 1: 9 + 8, 3: 9 + 3}
     assert s.payments[1] == -(100 + 17 * 50)
@@ -111,7 +123,7 @@ def test_eight_flowers_without_hand_official():
         flowers="春夏秋冬蘭菊竹梅", self_draw=True, flower_win=FlowerWin.EIGHT,
     )
     assert ids(c) == {"T13": 8}
-    s = settle(c)
+    s = settle(c, rules())
     assert sorted(s.payers) == [0, 2, 3]
     assert s.tai_by_payer == {0: 8 + 1, 2: 8, 3: 8}
 
@@ -130,7 +142,7 @@ def test_eight_flowers_with_hand():
 def test_settlement_formula_official_example():
     # 100 底 / 50 台：放槍者付 底 + 台 × 每台
     c = ctx("333567789p 23444s 46m", "5m", winner=1, dealer=0, loser=2)
-    s = settle(c, ScoringRules(100, 50))
+    s = settle(c, rules())
     tai = s.tai_by_payer[2]
     assert s.payers == [2]
     assert s.payments[2] == -(100 + 50 * tai)
@@ -145,8 +157,8 @@ def test_dealer_tai_six_streak():
 def test_dealer_tai_only_between_dealer_and_other():
     # non-dealer self-draw: only the dealer pays dealer tai
     c = ctx("123m 456m 789m 111p 東東", "東", self_draw=True, winner=1, dealer=0, streak=2)
-    s = settle(c)
-    base = score_hand(c).tai
+    s = settle(c, rules())
+    base = score_hand(c, PROFILE).tai
     assert s.tai_by_payer == {0: base + 5, 2: base, 3: base}
 
 
@@ -278,9 +290,9 @@ def test_special_circumstances():
 
 
 def test_flowers():
-    assert [i.id for i in flower_items(tuple(P("春梅")), EAST)] == ["T10", "T10"]
-    assert [i.id for i in flower_items(tuple(P("夏")), EAST)] == []
-    assert [(i.id, i.tai) for i in flower_items(tuple(P("春夏秋冬梅")), EAST)] == [
+    assert [i.id for i in flower_items(tuple(P("春梅")), EAST, PROFILE)] == ["T10", "T10"]
+    assert [i.id for i in flower_items(tuple(P("夏")), EAST, PROFILE)] == []
+    assert [(i.id, i.tai) for i in flower_items(tuple(P("春夏秋冬梅")), EAST, PROFILE)] == [
         ("T11", 2), ("T10", 1)
     ]
 
@@ -289,8 +301,8 @@ def test_chicken_hand_and_cap():
     melds = (meld(MeldType.CHI, "123m"), meld(MeldType.CHI, "456m"))
     c = ctx("789p 234s 567s 東東", "8p", melds=melds)
     assert ids(c) == {"T00": 0}
-    s = settle(c, ScoringRules(100, 50))
+    s = settle(c, rules())
     assert s.payments[2] == -100
     big = ctx("東東東 西西西 中中中 白白白 發發 北北", "北", seat=WEST)
-    s = settle(big, ScoringRules(100, 50, tai_cap=10))
+    s = settle(big, rules(tai_cap=10))
     assert s.tai_by_payer[2] == 10

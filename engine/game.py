@@ -15,8 +15,17 @@ from typing import Any
 
 from engine import tiles
 from engine.actions import CHI_ACTIONS, Action, ActionType, encode_action
-from engine.hand import Meld, MeldType, add_tile, remove_tiles
-from engine.score import FlowerWin, ScoringRules, Settlement, WinContext, settle
+from engine.hand import Meld, MeldType, add_tile, meld_counts, remove_tiles
+from engine.hu import winning_tiles
+from engine.profile import get_profile
+from engine.score import (
+    FlowerWin,
+    ScoringRules,
+    Settlement,
+    WinContext,
+    score_hand,
+    settle,
+)
 from engine.shanten import is_complete
 from engine.ting import tenpai_discards
 from engine.wall import WALL_RESERVE, deal, drawable, shuffled_wall
@@ -82,6 +91,9 @@ class GameState:
     n_discards: list[int] = field(default_factory=lambda: [0, 0, 0, 0])
     any_call: bool = False
     earth_ting: list[bool] = field(default_factory=lambda: [False] * 4)
+    # Modified in this fork: 起手聽牌 — was the hand tenpai when it was dealt?
+    # Scored as 天聽 (dealer) / 地聽 (the others) by the rules profile.
+    deal_tenpai: list[bool] = field(default_factory=lambda: [False] * 4)
     passed_win: list[bool] = field(default_factory=lambda: [False] * 4)
     last_draw_is_haidi: bool = False
     last_discard_is_haidi: bool = False
@@ -119,7 +131,10 @@ def _jsonable(v: Any) -> Any:
     if isinstance(v, Meld | Action):
         return v.to_dict()
     if isinstance(v, ScoringRules):
-        return {"base_points": v.base_points, "tai_points": v.tai_points, "tai_cap": v.tai_cap}
+        # Modified in this fork: the snapshot carries the rules profile name, so a
+        # replay is re-scored with the same tai table it was played with.
+        return {"base_points": v.base_points, "tai_points": v.tai_points,
+                "tai_cap": v.tai_cap, "profile": v.profile}
     if isinstance(v, StrEnum):
         return v.value
     if isinstance(v, list | tuple):
@@ -170,6 +185,7 @@ def new_game(
     events: list[dict[str, Any]] = []
     _emit(s, events, "DEAL", dealer, extra={"hands": [list(h) for h in hands]})
     _initial_flowers(s, events)
+    _compute_deal_tenpai(s)
     _check_deal_flower_win(s)
     if s.deferred_flower and s.deferred_flower[0] == dealer:
         _resolve_deferred_flower(s, events)
@@ -197,12 +213,45 @@ def _initial_flowers(s: GameState, events: list[dict[str, Any]]) -> None:
             return
 
 
+def _compute_deal_tenpai(s: GameState) -> None:
+    """起手聽牌: was the hand tenpai when it was dealt?
+
+    Modified in this fork.  The rules profiles can award 天聽 (dealer) / 地聽 (the
+    others) for a hand that was already waiting when it was dealt.
+
+    The other players hold 16 tiles: they are tenpai if one more tile completes
+    them.  The dealer holds 17 and has to discard one first, so the dealer is
+    tenpai when *some* discard leaves a tenpai 16-tile hand.
+    """
+    for p in range(4):
+        counts = _counts(s, p)
+        n_melds = len(s.melds[p])  # always 0 at the deal
+        if p != s.dealer:
+            s.deal_tenpai[p] = bool(winning_tiles(counts, n_melds))
+            continue
+        ok = False
+        for t in range(34):
+            if not counts[t]:
+                continue
+            counts[t] -= 1
+            if winning_tiles(counts, n_melds):
+                ok = True
+            counts[t] += 1
+            if ok:
+                break
+        s.deal_tenpai[p] = ok
+
+
 def _check_deal_flower_win(s: GameState) -> None:
     """配牌花胡: 8 flowers, or 7 with another player holding the 8th, after the deal."""
+    baxian = bool(_rule(s, "baxian_standalone_win", True))
     for p in range(4):
         n = len(s.flowers[p])
         if n == 8:
-            s.deferred_flower = (p, FlowerWin.EIGHT.value, None)
+            # Modified in this fork: a profile may switch 八仙過海 off as a win by
+            # itself (`baxian_standalone_win`).
+            if baxian:
+                s.deferred_flower = (p, FlowerWin.EIGHT.value, None)
             return
         if n == 7:
             other = next((q for q in range(4) if q != p and s.flowers[q]), None)
@@ -237,6 +286,74 @@ def _counts(s: GameState, p: int) -> list[int]:
     return tiles.to_counts(s.hands[p])
 
 
+# ---------------------------------------------------------------------------
+# rules-profile switches
+# ---------------------------------------------------------------------------
+
+
+def _rule(s: GameState, key: str, default: Any = None) -> Any:
+    """A game-level switch from the active rules profile.
+
+    Modified in this fork: the profile carries the table-level rules (最低台數,
+    一炮多聞, 過水, 八仙過海) as data; the engine only knows how to apply them.
+    """
+    return get_profile(s.rules.profile).rule(key, default)
+
+
+def _ctx_with_tile(s: GameState, winner: int, win_tile: int, **flags: Any) -> WinContext:
+    """The win context of `winner` completing their hand with `win_tile`."""
+    concealed = tuple(sorted([*s.hands[winner], win_tile]))
+    return _context(s, winner, win_tile=win_tile, concealed=concealed, **flags)
+
+
+def _self_win_flags(s: GameState, p: int) -> dict[str, Any]:
+    """The circumstances of a self-draw win by `p`."""
+    return {
+        "self_draw": True,
+        "kong_flower": s.draw_source in (Source.FLOWER, Source.KONG),
+        "last_tile": s.last_draw_is_haidi,
+        "heavenly": p == s.dealer and s.n_discards[p] == 0 and not s.melds[p],
+        "earthly": p != s.dealer and s.n_draws[p] == 1 and s.n_discards[p] == 0,
+    }
+
+
+def _meets_min_tai(s: GameState, ctx: WinContext) -> bool:
+    """Does the hand reach the profile's minimum tai?
+
+    Modified in this fork: `min_tai` (最低台數) is a profile switch; 0 means every
+    complete hand may win.
+    """
+    min_tai = _rule(s, "min_tai", 0)
+    if not min_tai:
+        return True
+    return score_hand(ctx, get_profile(s.rules.profile)).tai >= min_tai
+
+
+def _self_win_ctxs(s: GameState, p: int) -> list[WinContext]:
+    """Every self-draw win `p` could take (one per possible winning tile).
+
+    The winning tile is already in the hand of a self-draw, so the context is
+    built from the hand as it is.
+    """
+    flags = _self_win_flags(s, p)
+    if s.last_draw is not None:
+        return [_context(s, p, win_tile=s.last_draw, **flags)]
+    # the dealer's opening hand: any tile of it may be the winning one
+    return [_context(s, p, win_tile=t, **flags) for t in sorted(set(s.hands[p]))]
+
+
+def _pass_blocks_win(s: GameState, p: int) -> bool:
+    """Does 過水 (passing on a win) still block `p` from winning at all?
+
+    Modified in this fork: some tables only forbid winning on the discard that
+    was passed, others forbid the self-draw as well.  The profile switch
+    `guoshui_blocks_self_draw` decides which.
+    """
+    if not s.passed_win[p]:
+        return False
+    return bool(_rule(s, "guoshui_blocks_self_draw", True))
+
+
 def _forbidden_discards(s: GameState) -> set[int]:
     """E11: no discarding the called tile (or its 同絡 tile after chi)."""
     if s.after_call is None:
@@ -251,12 +368,19 @@ def _forbidden_discards(s: GameState) -> set[int]:
 
 
 def _can_self_win(s: GameState, p: int) -> bool:
-    return (
-        s.after_call is None
-        and not s.no_self_win
-        and not s.pass_lock[p]
-        and is_complete(_counts(s, p), len(s.melds[p]))
-    )
+    if (
+        s.after_call is not None
+        or s.no_self_win
+        or (s.pass_lock[p] and _pass_blocks_win(s, p))
+    ):
+        return False
+    if not is_complete(_counts(s, p), len(s.melds[p])):
+        return False
+    min_tai = _rule(s, "min_tai", 0)
+    if not min_tai:
+        return True
+    # the hand must reach the minimum with the tile it is waiting on
+    return any(_meets_min_tai(s, ctx) for ctx in _self_win_ctxs(s, p))
 
 
 def _turn_actions(s: GameState, p: int) -> list[Action]:
@@ -278,7 +402,9 @@ def _turn_actions(s: GameState, p: int) -> list[Action]:
     if not options:  # degenerate: everything forbidden
         options = [t for t in range(34) if counts[t]]
     acts.extend(Action(ActionType.DISCARD, t) for t in options)
-    ready = set(tenpai_discards(counts, n_melds))
+    # Modified in this fork: the melds hold copies, so a hand that only looks
+    # tenpai when the melds are ignored must not be offered the ready action.
+    ready = set(tenpai_discards(counts, n_melds, meld_counts(s.melds[p])))
     acts.extend(Action(ActionType.TING, t) for t in options if t in ready)
     if can_kong:
         pons = {m.base_tile for m in s.melds[p] if m.type is MeldType.PON}
@@ -358,7 +484,11 @@ def _discard(
         opts: list[Action] = []
         win_counts = list(counts)
         win_counts[t] += 1
-        if not s.pass_lock[q] and is_complete(win_counts, len(s.melds[q])):
+        if (
+            not s.pass_lock[q]
+            and is_complete(win_counts, len(s.melds[q]))
+            and _meets_min_tai(s, _discard_win_ctx(s, q, p, t))
+        ):
             opts.append(Action(ActionType.HU))
         if not last and not late and not s.declared_ting[q]:
             if counts[t] >= 2 and not s.pon_lock[q]:
@@ -397,7 +527,12 @@ def _resolve_responses(s: GameState, events: list[dict[str, Any]]) -> None:
 
     hu = [q for q, a in resp.items() if a.type is ActionType.HU]
     if hu:
-        _win_on_discard(s, _closest(d, hu), d, t, events)
+        # Modified in this fork: 一炮多聞 — a profile may let every player who can
+        # win on the same discard win (the default is 攔胡: the closest one wins).
+        if _rule(s, "double_ron", False) and len(hu) > 1:
+            _win_on_discard_multi(s, sorted(hu), d, t, events)
+        else:
+            _win_on_discard(s, _closest(d, hu), d, t, events)
         return
     for q, opts in pending.items():
         chosen = resp[q]
@@ -559,7 +694,9 @@ def _auto_added_kong(s: GameState, p: int, t: int, events: list[dict[str, Any]])
 
 def _flower_win_during_play(s: GameState, p: int, events: list[dict[str, Any]]) -> bool:
     n = len(s.flowers[p])
-    if n == 8:
+    if n == 8 and _rule(s, "baxian_standalone_win", True):
+        # Modified in this fork: a profile may switch 八仙過海 off as a win by
+        # itself (`baxian_standalone_win`); the player then simply holds the flowers.
         _flower_win(s, p, FlowerWin.EIGHT, None, events)
         return True
     if n == 7:
@@ -586,9 +723,11 @@ def _flower_win(
     replace: bool = True,
 ) -> None:
     """Resolve 八仙過海 / 七搶一; the winner draws a replacement that may also win the hand."""
+    robbed_tile: int | None = None
     if robbed is not None:
         f = s.flowers[robbed].pop()
         s.flowers[winner].append(f)
+        robbed_tile = f
         _emit(s, events, "FLOWER_ROB", winner, f, extra={"from": robbed})
     win_tile: int | None = None
     if replace and s.drawable() > 0:
@@ -611,6 +750,9 @@ def _flower_win(
         flower_win=kind,
         deal_flower_win=deal_bonus,
         robbed_from=robbed,
+        # Modified in this fork: name the flower that was actually stolen, so the
+        # scorer does not have to guess (upstream assumed it was the winner's last).
+        robbed_flower=robbed_tile,
     )
     _finish_win(s, ctx, events)
 
@@ -637,25 +779,38 @@ def _context(s: GameState, winner: int, **kw: Any) -> WinContext:
         "flowers": tuple(s.flowers[winner]),
         "declared_ting": s.declared_ting[winner],
         "earth_ting": s.earth_ting[winner] and not s.passed_win[winner],
+        "deal_tenpai": s.deal_tenpai[winner],
     }
     base.update(kw)
     return WinContext(**base)
 
 
 def _win_self_draw(s: GameState, p: int, events: list[dict[str, Any]]) -> None:
-    flags: dict[str, Any] = {
-        "self_draw": True,
-        "kong_flower": s.draw_source in (Source.FLOWER, Source.KONG),
-        "last_tile": s.last_draw_is_haidi,
-        "heavenly": p == s.dealer and s.n_discards[p] == 0 and not s.melds[p],
-        "earthly": p != s.dealer and s.n_draws[p] == 1 and s.n_discards[p] == 0,
-    }
+    candidates = _self_win_ctxs(s, p)
     if s.last_draw is not None:
-        ctx = _context(s, p, win_tile=s.last_draw, **flags)
+        ctx = candidates[0]
     else:  # dealer's opening hand: pick the most favourable winning tile
-        candidates = [_context(s, p, win_tile=t, **flags) for t in sorted(set(s.hands[p]))]
         ctx = max(candidates, key=lambda c: settle(c, s.rules).tai_by_payer.get((p + 1) % 4, 0))
     _finish_win(s, ctx, events)
+
+
+def _discard_win_ctx(
+    s: GameState, winner: int, loser: int, t: int, *, rob_kong: bool = False
+) -> WinContext:
+    """The win context of `winner` taking `t` out of `loser`'s discard."""
+    return _ctx_with_tile(
+        s,
+        winner,
+        t,
+        loser=loser,
+        tile_from_other=True,
+        rob_kong=rob_kong,
+        last_tile=not rob_kong and s.last_discard_is_haidi,
+        # Modified in this fork: 河底撈魚 is winning on the very last discard of
+        # the wall, which upstream paid as 海底撈月.
+        river_tile=not rob_kong and s.last_discard_is_haidi,
+        human=not rob_kong and s.n_discards[loser] == 1 and not s.any_call,
+    )
 
 
 def _win_on_discard(
@@ -669,17 +824,63 @@ def _win_on_discard(
 ) -> None:
     if not rob_kong:
         s.discards[loser].pop()
+    ctx = _discard_win_ctx(s, winner, loser, t, rob_kong=rob_kong)
     s.hands[winner] = add_tile(s.hands[winner], t)
-    ctx = _context(
-        s, winner,
-        win_tile=t,
-        loser=loser,
-        tile_from_other=True,
-        rob_kong=rob_kong,
-        last_tile=not rob_kong and s.last_discard_is_haidi,
-        human=not rob_kong and s.n_discards[loser] == 1 and not s.any_call,
-    )
     _finish_win(s, ctx, events)
+
+
+def _win_on_discard_multi(
+    s: GameState,
+    winners: list[int],
+    loser: int,
+    t: int,
+    events: list[dict[str, Any]],
+) -> None:
+    """一炮多聞: every player who wanted the discard wins it, each paid by the discarder.
+
+    Modified in this fork.  The result keeps the upstream single-winner shape
+    (`winner`, `tai_breakdown`, ...) for the closest winner and adds `winners`
+    and `wins` with one entry per winner.
+    """
+    s.discards[loser].pop()
+    wins: list[dict[str, Any]] = []
+    payments = [0, 0, 0, 0]
+    for w in winners:
+        ctx = _discard_win_ctx(s, w, loser, t)
+        s.hands[w] = add_tile(s.hands[w], t)
+        st = settle(ctx, s.rules)
+        for i in range(4):
+            payments[i] += st.payments[i]
+        wins.append(
+            {
+                "winner": w,
+                "hand": list(s.hands[w]),
+                "melds": [m.to_dict() for m in s.melds[w]],
+                "flowers": list(s.flowers[w]),
+                **st.to_dict(),
+            }
+        )
+    for i in range(4):
+        s.scores[i] += payments[i]
+    s.phase = Phase.ENDED
+    s.pending_responses, s.responses = {}, {}
+    first = wins[0]
+    s.result = {
+        "kind": "HU",
+        "winner": first["winner"],
+        "winners": [w["winner"] for w in wins],
+        "loser": loser,
+        "self_draw": False,
+        "win_tile": t,
+        "flower_win": None,
+        "tai_breakdown": first["tai_breakdown"],
+        "dealer_tai": first["dealer_tai"],
+        "tai_by_payer": first["tai_by_payer"],
+        "payments": payments,
+        "wins": wins,
+    }
+    for w in winners:
+        _emit(s, events, "HU", w, t, extra={"result": s.result})
 
 
 def _finish_win(s: GameState, ctx: WinContext, events: list[dict[str, Any]]) -> None:

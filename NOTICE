@@ -5,6 +5,15 @@ The platform (engine, backend, AI training pipeline and frontend) is licensed un
 Apache License, Version 2.0 (see LICENSE). The sdk/ directory (maijong-sdk) is licensed
 under the MIT License (see sdk/LICENSE).
 
+Modifications
+-------------
+This distribution is a fork of mAIjong (https://github.com/ShiYu0318/mAIjong), used as
+the basis for a competitive Taiwanese mahjong platform. Modified files carry a notice
+stating that they were changed, as required by Apache License 2.0 section 4(b).
+
+The upstream copyright and licence notices above are retained. No endorsement of this
+fork by the upstream authors is implied.
+
 This product includes the third-party software listed below, each under its own licence.
 
 Python packages

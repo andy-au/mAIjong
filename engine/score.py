@@ -1,8 +1,22 @@
-"""Tai (台) detection and settlement, following the Taiwanese 16-tile tai table (SPEC 02.7).
+"""Tai (台) detection and settlement — driven by a rules profile.
+
+The *values* and the *replacement rules* live in a profile (see `engine/profile.py`),
+not in this file: `engine/patterns.py` holds the tai table, a JSON profile decides
+the numbers and which patterns replace which.  This module only knows how to
+
+1. **detect** the patterns a hand earns (pure hand analysis),
+2. **resolve** the replacements (a pattern that is replaced is dropped from the
+   breakdown instead of being counted twice),
+3. **price** the surviving patterns with the profile's values.
 
 `score_hand` finds the best-scoring interpretation of a win; `settle` turns it into
 per-player payments: payment = BASE_POINTS + tai × TAI_POINTS, where the dealer tai
 (1 + 2 × dealer_streak) only applies between the dealer and the other party.
+
+Modified in this fork: the tai values and the replacement rules moved into JSON
+rules profiles (see `engine/profile.py`); this module now only detects, resolves and
+prices.  The public API is unchanged, so `flower_items()`, `settle()`,
+`Settlement.tai_by_payer` and the `tai_breakdown` payload still look the same.
 """
 
 from __future__ import annotations
@@ -11,20 +25,34 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from engine import tiles
-from engine.hand import Meld, MeldType
-from engine.hu import SEQ, TRI, Decomposition, WaitShape, decompositions, placements
-from engine.ting import waiting_tiles
+from engine.hand import Meld, MeldType, meld_counts
+from engine.hu import (
+    SEQ,
+    TRI,
+    Decomposition,
+    WaitShape,
+    decompositions,
+    placements,
+    winning_tiles,
+)
+from engine.patterns import PATTERNS, TAI_NAMES  # noqa: F401  (re-exported)
+from engine.profile import DEFAULT_PROFILE, Profile, default_profile, get_profile
 
-TAI_NAMES: dict[str, str] = {
-    "T00": "屁胡", "T01": "莊家", "T02": "連莊拉莊", "T03": "宣告聽牌", "T04": "自摸",
-    "T05": "門清", "T06": "門清自摸", "T07": "圈風刻", "T08": "門風刻", "T09": "三元刻",
-    "T10": "正花", "T11": "花槓", "T12": "配牌花胡", "T13": "八仙過海", "T14": "七搶一",
-    "T15": "天胡", "T16": "地胡", "T17": "人胡", "T18": "地聽", "T19": "大四喜",
-    "T20": "小四喜", "T21": "大三元", "T22": "小三元", "T23": "字一色", "T24": "清一色",
-    "T25": "湊一色", "T26": "五暗刻", "T27": "四暗刻", "T28": "三暗刻", "T29": "碰碰胡",
-    "T30": "平胡", "T31": "全求人", "T32": "半求人", "T33": "中洞", "T34": "邊張",
-    "T35": "單釣", "T36": "搶槓", "T37": "槓上開花", "T38": "海底撈月",
-}
+__all__ = [
+    "TAI_NAMES",
+    "TaiItem",
+    "item",
+    "FlowerWin",
+    "ScoringRules",
+    "WinContext",
+    "HandScore",
+    "Settlement",
+    "flower_items",
+    "dealer_tai",
+    "detected_patterns",
+    "score_hand",
+    "settle",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +83,13 @@ class ScoringRules:
     base_points: int = 100
     tai_points: int = 50
     tai_cap: int | None = None
+    #: name of the rules profile that prices the hand (see `engine.profile`)
+    profile: str = DEFAULT_PROFILE
+
+    @classmethod
+    def from_profile(cls, profile: Profile | str) -> ScoringRules:
+        prof = get_profile(profile)
+        return cls(prof.base_points, prof.tai_points, prof.tai_cap, prof.name)
 
 
 @dataclass(frozen=True)
@@ -82,6 +117,15 @@ class WinContext:
     flower_win: FlowerWin | None = None
     deal_flower_win: bool = False  # 配牌花胡
     robbed_from: int | None = None  # 七搶一: owner of the robbed flower
+    # Modified in this fork: the hand was tenpai when it was dealt (起手聽牌).
+    # The scorer turns this into 天聽 (dealer) or 地聽 (other players).
+    deal_tenpai: bool = False
+    # Modified in this fork: the winning tile was the 河底 (the last discard).
+    # Upstream paid 海底撈月 for it; the two are different hands.
+    river_tile: bool = False
+    # Modified in this fork: the flower that was robbed in 七搶一 (upstream guessed
+    # it as the last flower of the winner).
+    robbed_flower: int | None = None
 
 
 @dataclass
@@ -115,16 +159,55 @@ class Settlement:
         }
 
 
-def flower_items(flowers: tuple[int, ...] | list[int], seat_wind: int) -> list[TaiItem]:
+# ---------------------------------------------------------------------------
+# replacement resolution
+# ---------------------------------------------------------------------------
+
+def resolve_replacements(ids: list[str], profile: Profile) -> list[str]:
+    """Drop every pattern that another present pattern replaces.
+
+    The supersede relation is a DAG (validated when the profile is loaded), so the
+    winners are the maximal elements: a pattern that is replaced by a winner is
+    dropped, and a replaced pattern does not replace anything itself.
+    """
+    present = {pid for pid in ids if profile.is_enabled(pid)}
+    winners = {
+        q
+        for q in present
+        if not any(q in profile.supersedes_of(r) for r in present if r != q)
+    }
+    dropped: set[str] = set()
+    for winner in winners:
+        dropped.update(profile.supersedes_of(winner))
+    return [pid for pid in ids if pid in present and pid not in dropped]
+
+
+def _price(ids: list[str], profile: Profile, context: str | None) -> list[TaiItem]:
+    return [TaiItem(pid, profile.tai_of(pid, context)) for pid in ids]
+
+
+# ---------------------------------------------------------------------------
+# flowers
+# ---------------------------------------------------------------------------
+
+def flower_items(
+    flowers: tuple[int, ...] | list[int],
+    seat_wind: int,
+    profile: Profile | str | None = None,
+) -> list[TaiItem]:
     """T10 正花 / T11 花槓 for one player's flowers."""
+    prof = get_profile(profile) if profile is not None else default_profile()
     out: list[TaiItem] = []
     owned = set(flowers)
     season, plant = tiles.seat_flowers(seat_wind)
+    stack = prof.policy("huagang_stacks_zhenghua")
     for group, mine in ((tiles.SEASON_TILES, season), (tiles.PLANT_TILES, plant)):
         if all(f in owned for f in group):
-            out.append(item("T11", 2))
+            out.append(TaiItem("T11", prof.tai_of("T11")))
+            if stack and mine in owned:
+                out.append(TaiItem("T10", prof.tai_of("T10")))
         elif mine in owned:
-            out.append(item("T10", 1))
+            out.append(TaiItem("T10", prof.tai_of("T10")))
     return out
 
 
@@ -138,9 +221,137 @@ def _suit_profile(all_tiles: list[int]) -> tuple[set[int], bool]:
     return suits, has_honor
 
 
-def _score_decomposition(
-    ctx: WinContext, d: Decomposition, single_wait: bool
-) -> list[TaiItem]:
+# ---------------------------------------------------------------------------
+# detection
+# ---------------------------------------------------------------------------
+
+def _detect_ids(
+    ctx: WinContext,
+    d: Decomposition,
+    pl_shape: WaitShape,
+    *,
+    menzen: bool,
+    seq_count: int,
+    winds: list[int],
+    dragons: list[int],
+    dragon_pair: bool,
+    all_honor: bool,
+    suits: set[int],
+    has_honor: bool,
+    concealed_tri: int,
+    all_exposed: bool,
+    shapes: set[WaitShape],
+    single_wait: bool,
+    profile: Profile,
+) -> list[str]:
+    """The patterns one interpretation of the hand earns (before replacements)."""
+    ids: list[str] = []
+
+    # --- special timing
+    if ctx.heavenly:
+        ids.append("T15")
+    if ctx.earthly:
+        ids.append("T16")
+    if ctx.human:
+        ids.append("T17")
+
+    # --- ready declaration, menzen, self-draw
+    earth = ctx.earth_ting and not ctx.human
+    if earth:
+        ids.append("T18")
+    if profile.policy("earth_ting_from_deal") and ctx.deal_tenpai:
+        # 起手聽牌: the dealer was dealt a tenpai hand (天聽), the others were too (地聽)
+        ids.append("T39" if ctx.winner == ctx.dealer else "T18")
+    if ctx.declared_ting:
+        ids.append("T03")
+    if menzen:
+        ids.append("T05")
+    if ctx.self_draw:
+        ids.append("T04")
+    if menzen and ctx.self_draw:
+        ids.append("T06")
+
+    # --- winds and dragons
+    if len(winds) == 4:
+        ids.append("T19")
+    elif len(winds) == 3 and tiles.is_wind(d.pair):
+        ids.append("T20")
+    if tiles.wind_tile(ctx.round_wind) in winds:
+        ids.append("T07")
+    if tiles.wind_tile(ctx.seat_wind) in winds:
+        ids.append("T08")
+    if len(dragons) == 3:
+        ids.append("T21")
+    elif len(dragons) == 2 and dragon_pair:
+        ids.append("T22")
+    else:
+        ids.extend("T09" for _ in dragons)
+
+    # --- suits
+    if all_honor:
+        ids.append("T23")
+    elif len(suits) == 1 and not has_honor:
+        ids.append("T24")
+    elif len(suits) == 1 and has_honor:
+        ids.append("T25")
+
+    # --- concealed triplets and all-pungs
+    if concealed_tri >= 5:
+        ids.append("T26")
+    elif concealed_tri == 4:
+        ids.append("T27")
+    elif concealed_tri == 3:
+        ids.append("T28")
+    if seq_count == 0:
+        ids.append("T29")
+
+    # --- hand shape
+    if all_exposed:
+        ids.append("T32" if ctx.self_draw else "T31")
+    if (
+        seq_count == 5
+        and tiles.is_number(d.pair)
+        and not ctx.flowers
+        and not ctx.self_draw
+        and shapes == {WaitShape.RYANMEN}
+        and (menzen or not profile.policy("pinghu_requires_menzen"))
+    ):
+        ids.append("T30")
+    if single_wait:
+        if pl_shape is WaitShape.KANCHAN:
+            ids.append("T33")
+        elif pl_shape is WaitShape.PENCHAN:
+            ids.append("T34")
+        elif pl_shape is WaitShape.TANKI and not all_exposed:
+            ids.append("T35")
+
+    # --- winning circumstances
+    if ctx.rob_kong:
+        ids.append("T36")
+    if ctx.kong_flower:
+        ids.append("T37")
+    if ctx.last_tile:
+        ids.append("T38")
+    if ctx.river_tile:
+        ids.append("T40")
+    return ids
+
+
+def _single_wait(ctx: WinContext, counts: list[int], n_melds: int) -> bool:
+    """The winning tile is the only tile that would have won the hand.
+
+    Modified in this fork: the melds hold copies of their own, so a hand that
+    only waits for a tile the melds have taken is not a single wait.
+    """
+    before = list(counts)
+    before[ctx.win_tile] -= 1
+    return winning_tiles(before, n_melds, meld_counts(ctx.melds)) == [ctx.win_tile]
+
+
+def _decomposition_variants(
+    ctx: WinContext, d: Decomposition, single_wait: bool, profile: Profile
+) -> list[list[TaiItem]]:
+    """The priced patterns of every placement of the winning tile."""
     assert ctx.win_tile is not None
     win = ctx.win_tile
     melds = ctx.melds
@@ -159,116 +370,77 @@ def _score_decomposition(
     )
     winds = [t for t in triplet_tiles if tiles.is_wind(t)]
     dragons = [t for t in triplet_tiles if tiles.is_dragon(t)]
+    dragon_pair = tiles.is_dragon(d.pair)
+    all_honor = not suits
+    all_exposed = len(exposed) == 5
+    shapes = {p.shape for p in placements(d, win)}
+    earth_context = "earth_ting" if (ctx.earth_ting and not ctx.human) else None
 
-    best: list[TaiItem] | None = None
+    variants: list[list[TaiItem]] = []
     for pl in placements(d, win):
-        items: list[TaiItem] = []
-
-        # --- special timing
-        if ctx.heavenly:
-            items.append(item("T15", 24))
-        if ctx.earthly:
-            items.append(item("T16", 16))
-        if ctx.human:
-            items.append(item("T17", 8))
-        earth = ctx.earth_ting and not ctx.human
-
-        # --- ready declaration, menzen, self-draw
-        if earth:
-            items.append(item("T18", 4))
-            if ctx.self_draw:
-                items.append(item("T04", 2))
-        else:
-            if ctx.declared_ting:
-                items.append(item("T03", 1))
-            if menzen and ctx.self_draw:
-                items.append(item("T06", 3))
-            elif menzen:
-                items.append(item("T05", 1))
-            elif ctx.self_draw:
-                items.append(item("T04", 1))
-
-        # --- winds and dragons
-        wind_pair = tiles.is_wind(d.pair)
-        dragon_pair = tiles.is_dragon(d.pair)
-        big_winds = len(winds) == 4
-        small_winds = len(winds) == 3 and wind_pair
-        if big_winds:
-            items.append(item("T19", 16))
-        else:
-            if small_winds:
-                items.append(item("T20", 8))
-            if tiles.wind_tile(ctx.round_wind) in winds:
-                items.append(item("T07", 1))
-            if tiles.wind_tile(ctx.seat_wind) in winds:
-                items.append(item("T08", 1))
-        if len(dragons) == 3:
-            items.append(item("T21", 8))
-        elif len(dragons) == 2 and dragon_pair:
-            items.append(item("T22", 4))
-        else:
-            items.extend(item("T09", 1) for _ in dragons)
-
-        # --- suits
-        all_honor = not suits
-        if all_honor:
-            items.append(item("T23", 8))
-        elif len(suits) == 1 and not has_honor:
-            items.append(item("T24", 8))
-        elif len(suits) == 1 and has_honor:
-            items.append(item("T25", 4))
-
-        # --- concealed triplets and all-pungs
         concealed_tri = sum(1 for g in d.groups if g.kind == TRI)
         if by_discard and pl.group_index is not None and d.groups[pl.group_index].kind == TRI:
             concealed_tri -= 1
         concealed_tri += sum(1 for m in melds if m.type is MeldType.AN_KONG)
-        if concealed_tri >= 5:
-            items.append(item("T26", 8))
-        elif concealed_tri == 4:
-            items.append(item("T27", 5))
-        elif concealed_tri == 3:
-            items.append(item("T28", 2))
-        if seq_count == 0 and not all_honor:
-            items.append(item("T29", 4))
 
-        # --- hand shape
-        all_exposed = len(exposed) == 5
-        if all_exposed:
-            items.append(item("T32" if ctx.self_draw else "T31", 1 if ctx.self_draw else 2))
-        shapes = {p.shape for p in placements(d, win)}
-        if (
-            seq_count == 5
-            and tiles.is_number(d.pair)
-            and not ctx.flowers
-            and not ctx.self_draw
-            and shapes == {WaitShape.RYANMEN}
-        ):
-            items.append(item("T30", 2))
-        if single_wait:
-            if pl.shape is WaitShape.KANCHAN:
-                items.append(item("T33", 1))
-            elif pl.shape is WaitShape.PENCHAN:
-                items.append(item("T34", 1))
-            elif pl.shape is WaitShape.TANKI and not all_exposed:
-                items.append(item("T35", 1))
-
-        # --- winning circumstances
-        if ctx.rob_kong:
-            items.append(item("T36", 1))
-        if ctx.kong_flower:
-            items.append(item("T37", 1))
-        if ctx.last_tile:
-            items.append(item("T38", 1))
-
-        if best is None or sum(i.tai for i in items) > sum(i.tai for i in best):
-            best = items
-    assert best is not None
-    return best
+        ids = _detect_ids(
+            ctx,
+            d,
+            pl.shape,
+            menzen=menzen,
+            seq_count=seq_count,
+            winds=winds,
+            dragons=dragons,
+            dragon_pair=dragon_pair,
+            all_honor=all_honor,
+            suits=suits,
+            has_honor=has_honor,
+            concealed_tri=concealed_tri,
+            all_exposed=all_exposed,
+            shapes=shapes,
+            single_wait=single_wait,
+            profile=profile,
+        )
+        variants.append(_price(resolve_replacements(ids, profile), profile, earth_context))
+    return variants
 
 
-def score_hand(ctx: WinContext) -> HandScore:
+def _score_decomposition(
+    ctx: WinContext, d: Decomposition, single_wait: bool, profile: Profile
+) -> list[TaiItem]:
+    """The priciest interpretation of one decomposition."""
+    variants = _decomposition_variants(ctx, d, single_wait, profile)
+    assert variants
+    return max(variants, key=lambda its: sum(i.tai for i in its))
+
+
+def detected_patterns(
+    ctx: WinContext, profile: Profile | str | None = None
+) -> set[str]:
+    """Every pattern the hand qualifies for, over all of its interpretations.
+
+    Modified in this fork: the differential test against the reference library
+    compares the patterns of a hand instead of its price, so the patterns of
+    every decomposition and every placement of the winning tile are unioned
+    here.  The ids are already resolved against the profile's replacements.
+    """
+    prof = get_profile(profile) if profile is not None else default_profile()
+    out: set[str] = set()
+    if ctx.win_tile is not None:
+        counts = tiles.to_counts(list(ctx.concealed))
+        n_melds = len(ctx.melds)
+        ds = decompositions(counts, n_melds)
+        if ds:
+            single = _single_wait(ctx, counts, n_melds)
+            for d in ds:
+                for items in _decomposition_variants(ctx, d, single, prof):
+                    out.update(item.id for item in items)
+    return out
+
+
+def score_hand(ctx: WinContext, profile: Profile | str | None = None) -> HandScore:
     """Best tai interpretation of the winning hand (dealer tai excluded)."""
+    prof = get_profile(profile) if profile is not None else default_profile()
     items: list[TaiItem] = []
     complete = False
     if ctx.win_tile is not None:
@@ -277,33 +449,42 @@ def score_hand(ctx: WinContext) -> HandScore:
         ds = decompositions(counts, n_melds)
         if ds:
             complete = True
-            before = list(counts)
-            before[ctx.win_tile] -= 1
-            single = waiting_tiles(before, n_melds) == [ctx.win_tile]
-            candidates = [_score_decomposition(ctx, d, single) for d in ds]
+            # Modified in this fork: the table-free check in engine.hu replaces the
+            # precomputed shanten tables, so scoring needs no binary data file.
+            single = _single_wait(ctx, counts, n_melds)
+            candidates = [_score_decomposition(ctx, d, single, prof) for d in ds]
             items = max(candidates, key=lambda its: sum(i.tai for i in its))
 
     if ctx.flower_win is None:
-        items += flower_items(ctx.flowers, ctx.seat_wind)
+        items += flower_items(ctx.flowers, ctx.seat_wind, prof)
     elif ctx.flower_win is FlowerWin.EIGHT:
-        items.append(item("T13", 8))
+        items.append(TaiItem("T13", prof.tai_of("T13")))
     else:
-        items.append(item("T14", 8))
+        items.append(TaiItem("T14", prof.tai_of("T14")))
     if ctx.flower_win is not None and ctx.deal_flower_win:
-        items.append(item("T12", 4))
+        items.append(TaiItem("T12", prof.tai_of("T12")))
     if not items or sum(i.tai for i in items) == 0:
-        items.append(item("T00", 0))
+        items.append(TaiItem("T00", prof.tai_of("T00")))
     return HandScore(items, complete)
 
+
+# ---------------------------------------------------------------------------
+# settlement
+# ---------------------------------------------------------------------------
 
 def _apply_cap(tai: int, rules: ScoringRules) -> int:
     return tai if rules.tai_cap is None else min(tai, rules.tai_cap)
 
 
-def settle(ctx: WinContext, rules: ScoringRules | None = None) -> Settlement:
+def settle(
+    ctx: WinContext,
+    rules: ScoringRules | None = None,
+    profile: Profile | str | None = None,
+) -> Settlement:
     """Score a win and compute everyone's payment (positive = receives)."""
     rules = rules or ScoringRules()
-    score = score_hand(ctx)
+    prof = get_profile(profile) if profile is not None else get_profile(rules.profile)
+    score = score_hand(ctx, prof)
     d_tai = dealer_tai(ctx.dealer_streak)
     others = [p for p in range(4) if p != ctx.winner]
     hand_tai = score.tai
@@ -327,7 +508,7 @@ def settle(ctx: WinContext, rules: ScoringRules | None = None) -> Settlement:
                 extras[p] = (
                     flower_part
                     if p == ctx.robbed_from
-                    else flower_items(own_flowers, ctx.seat_wind)
+                    else flower_items(own_flowers, ctx.seat_wind, prof)
                 )
         else:
             payers = [ctx.robbed_from]
@@ -361,5 +542,16 @@ def settle(ctx: WinContext, rules: ScoringRules | None = None) -> Settlement:
 
 
 def _robbed_flower(ctx: WinContext) -> tuple[int, ...]:
-    """The flower taken in 七搶一 is recorded as the last flower of the winner."""
+    """The flower taken in 七搶一.
+
+    Modified in this fork: the engine states which flower was robbed.  Upstream
+    assumed it was the winner's last flower, which is wrong whenever the winner
+    held the eighth flower before drawing it.
+    """
+    if ctx.robbed_flower is not None:
+        return (ctx.robbed_flower,)
     return ctx.flowers[-1:] if ctx.flowers else ()
+
+
+# `PATTERNS` is re-exported for callers that want the whole table.
+__all__.append("PATTERNS")

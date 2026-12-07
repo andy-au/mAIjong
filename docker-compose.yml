@@ -1,3 +1,11 @@
+# Modified in this fork: SECRET_KEY and ADMIN_TOKEN no longer ship placeholder
+# defaults, and the backend service has a healthcheck that the frontend waits on.
+#
+# SECRET_KEY and ADMIN_TOKEN have no built-in defaults: compose fails fast when they
+# are unset, rather than booting with a known credential. Generate with
+#   openssl rand -hex 32
+# and export both before `docker compose up`.
+
 services:
   postgres:
     image: postgres:16
@@ -32,7 +40,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://maijong:maijong@postgres:5432/maijong
       REDIS_URL: redis://redis:6379/0
-      SECRET_KEY: ${SECRET_KEY:-change-me-to-a-long-random-string-0123456789}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set (openssl rand -hex 32)}
       CORS_ORIGINS: http://localhost:3000
       REPLAY_DIR: /data/replays
       # uploaded agents and other app files; must outlive the container
@@ -42,10 +50,16 @@ services:
       S3_BUCKET: maijong-replays
       S3_ACCESS_KEY: maijong
       S3_SECRET_KEY: maijong-secret
-      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?ADMIN_TOKEN must be set (openssl rand -hex 32)}
       ARENA_INTERVAL: ${ARENA_INTERVAL:-0}
     ports: ["8000:8000"]
     volumes: [replays:/data/replays, appdata:/data/app]
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/healthz', timeout=3).status==200 else 1)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -62,7 +76,9 @@ services:
         NEXT_PUBLIC_API_URL: http://localhost:8000
         NEXT_PUBLIC_WS_URL: ws://localhost:8000
     ports: ["3000:3000"]
-    depends_on: [backend]
+    depends_on:
+      backend:
+        condition: service_healthy
 
   # image for sandboxed agent submissions (build only):  docker compose build sandbox
   sandbox:

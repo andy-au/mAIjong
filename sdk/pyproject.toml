@@ -1,8 +1,17 @@
+# Modified in this fork: requires-python corrected to >=3.12 (maijong-engine uses
+# enum.StrEnum and the engine itself requires 3.12).
+#
+# NOTE before publishing: PyPI names "maijong", "maijong-engine" and "maijong-sdk"
+# were free at fork time (2026-12-07), but upstream mAIjong publishes under these
+# names via .github/workflows/publish-sdk.yml. Pick distinct names for this fork
+# before the first release, or the fork and upstream will fight over PyPI ownership.
 [project]
 name = "maijong-sdk"
 version = "1.0.0"
 description = "Build, train and submit Taiwanese 16-tile mahjong agents for the mAIjong platform."
-requires-python = ">=3.10"
+# Upstream declared ">=3.10", but maijong-engine uses enum.StrEnum (3.11+) and the
+# engine itself requires 3.12. Corrected to match.
+requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "ShiYu Huang (黃士育)" }]
 dependencies = ["maijong-engine>=0.1"]
