@@ -26,7 +26,7 @@ import numpy as np
 from ai.danger import safe_against
 from engine import tiles
 from engine.game import GameState, Phase, acting_players, apply_action, get_legal_actions, new_game
-from engine.hand import MeldType
+from engine.hand import MeldType, meld_counts
 from engine.ting import waiting_tiles
 
 N_TILES = 34
@@ -82,7 +82,10 @@ def labels(state: GameState, seat: int) -> np.ndarray:
         hand = state.hands[p]
         if len(hand) % 3 != 1:
             continue
-        for w in waiting_tiles(tiles.to_counts(hand), len(state.melds[p])):
+        # Modified in this fork: meld-aware waiting tiles.
+        for w in waiting_tiles(
+            tiles.to_counts(hand), len(state.melds[p]), meld_counts(state.melds[p])
+        ):
             y[w] = 1
     return y
 

@@ -30,6 +30,7 @@ from ai.danger import safe_against
 from ai.danger_model import N_FEATURES, _scale, features
 from engine import tiles
 from engine.game import GameState, Phase, acting_players, apply_action, get_legal_actions, new_game
+from engine.hand import meld_counts
 from engine.ting import waiting_tiles
 
 N_TILES = 34
@@ -64,7 +65,14 @@ def labels(state: GameState, seat: int) -> tuple[np.ndarray, np.ndarray]:
                 counts[k, t] += 1
         hand = state.hands[p]
         if len(hand) % 3 == 1:
-            ready[k] = bool(waiting_tiles(tiles.to_counts(hand), len(state.melds[p])))
+            # Modified in this fork: meld-aware waiting tiles.
+            ready[k] = bool(
+                waiting_tiles(
+                    tiles.to_counts(hand),
+                    len(state.melds[p]),
+                    meld_counts(state.melds[p]),
+                )
+            )
     return counts, ready
 
 
@@ -354,9 +362,12 @@ def sample_world(state: GameState, seat: int, rng: random.Random, model: Any,
                     if h is None:
                         break
                     c = tiles.to_counts(h)
-                    gap = shanten(c, n_melds) - target
+                    # Modified in this fork: the melds hold wall copies, so the
+                    # sampled hand's shanten has to know about them.
+                    fixed = meld_counts(s.melds[p])
+                    gap = shanten(c, n_melds, fixed) - target
                     if declared:
-                        w = waiting_tiles(c, n_melds)
+                        w = waiting_tiles(c, n_melds, fixed)
                         if gap or not w or safe.intersection(w):
                             continue
                     if gap == 0:

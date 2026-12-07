@@ -12,6 +12,7 @@ from backend.models import Room as RoomRow
 from backend.models import User, new_id
 from backend.security import create_ws_token
 from backend.ws.hub import Room, RoomConfig, RoomManager
+from engine.profile import DEFAULT_PROFILE, ProfileError, get_profile
 
 router = APIRouter(prefix="/rooms", tags=["rooms"])
 
@@ -34,6 +35,8 @@ class ConfigIn(BaseModel):
     base_points: int = Field(100, ge=0)
     tai_points: int = Field(50, ge=0)
     tai_cap: int | None = Field(None, ge=1)
+    # Modified in this fork: the room picks the rules profile (the tai table).
+    profile: str = Field(DEFAULT_PROFILE, description="rules profile (tai table)")
     bot_levels: list[int | None] = Field(default_factory=lambda: _no_bots())
     bot_delay: float = Field(0.6, ge=0, le=5)
     next_hand_delay: float = Field(4.0, ge=0, le=30)
@@ -48,6 +51,10 @@ class ConfigIn(BaseModel):
             raise HTTPException(422, "bot_levels must have 4 entries of null or 1-5")
         if self.time_limit is not None and self.time_limit < 1:
             raise HTTPException(422, "invalid time_limit")
+        try:
+            get_profile(self.profile)
+        except ProfileError as exc:
+            raise HTTPException(422, str(exc)) from None
         return RoomConfig(**self.model_dump())
 
 

@@ -17,10 +17,11 @@ from ai.agents.rule_agent import RuleAgent, RuleParams, _visible_counts
 from engine import tiles
 from engine.actions import Action, ActionType
 from engine.game import GameState, Phase
+from engine.hand import meld_counts
 from engine.shanten import shanten
 
 
-def _greedy_discard(c: list[int], n_melds: int) -> None:
+def _greedy_discard(c: list[int], n_melds: int, fixed: list[int] | None = None) -> None:
     """Drop the tile whose removal leaves the lowest shanten; among those, the most
     isolated one (fewest same-suit neighbours within two)."""
     best: tuple[int, int, int] | None = None
@@ -28,7 +29,7 @@ def _greedy_discard(c: list[int], n_melds: int) -> None:
         if not c[t]:
             continue
         c[t] -= 1
-        sh = shanten(c, n_melds)
+        sh = shanten(c, n_melds, fixed)
         c[t] += 1
         if t >= 27:
             near = c[t] - 1
@@ -42,17 +43,22 @@ def _greedy_discard(c: list[int], n_melds: int) -> None:
     c[best[2]] -= 1
 
 
-def win_probability(counts: list[int], n_melds: int, draws: list[list[int]]) -> float:
+def win_probability(
+    counts: list[int],
+    n_melds: int,
+    draws: list[list[int]],
+    fixed: list[int] | None = None,
+) -> float:
     """Share of `draws` sequences in which the (3n+1) hand completes."""
     wins = 0
     for seq in draws:
         c = list(counts)
         for t in seq:
             c[t] += 1
-            if shanten(c, n_melds) == -1:
+            if shanten(c, n_melds, fixed) == -1:
                 wins += 1
                 break
-            _greedy_discard(c, n_melds)
+            _greedy_discard(c, n_melds, fixed)
     return wins / max(1, len(draws))
 
 
@@ -89,12 +95,14 @@ class EfficiencyAgent(RuleAgent):
         draws = [self.sim_rng.sample(pool, min(n_draws, len(pool))) for _ in range(self.samples)]
         counts = tiles.to_counts(state.hands[seat])
         n_melds = len(state.melds[seat])
+        # Modified in this fork: meld-aware shanten (the melds hold wall copies).
+        fixed = meld_counts(state.melds[seat])
         best, best_p = ranked[0], -1.0
         for a in ranked:
             assert a.tile is not None
             c = list(counts)
             c[a.tile] -= 1
-            p = win_probability(c, n_melds, draws)
+            p = win_probability(c, n_melds, draws, fixed)
             if p > best_p + 1e-9:  # ties keep the rule agent's order
                 best, best_p = a, p
         return best

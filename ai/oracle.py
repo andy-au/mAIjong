@@ -12,6 +12,7 @@ import numpy as np
 
 from engine import tiles
 from engine.game import GameState
+from engine.hand import meld_counts
 from engine.shanten import shanten
 
 N = 34
@@ -32,7 +33,9 @@ def oracle_features(state: GameState, seat: int) -> np.ndarray:
         p = (seat + k) % 4
         c = tiles.to_counts(state.hands[p])
         if len(state.hands[p]) % 3 == 1:
-            x[4 * N + k] = min(6, shanten(c, len(state.melds[p]))) / 6.0
+            # Modified in this fork: meld-aware shanten (the melds hold wall copies).
+            x[4 * N + k] = min(6, shanten(c, len(state.melds[p]),
+                                        meld_counts(state.melds[p]))) / 6.0
         else:
             x[4 * N + k] = 1.0
     return x

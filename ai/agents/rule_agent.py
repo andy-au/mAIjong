@@ -16,6 +16,7 @@ from ai.danger import suspected_danger, suspected_threats, tile_danger, visible_
 from engine import tiles
 from engine.actions import Action, ActionType
 from engine.game import GameState, Phase
+from engine.hand import meld_counts
 from engine.shanten import discard_table, shanten
 
 _CHI_OFFSETS = {
@@ -30,12 +31,18 @@ def _visible_counts(state: GameState, seat: int) -> list[int]:
     return visible_counts(state, seat)
 
 
-def _best_discard_shanten(counts: list[int], n_melds: int) -> int:
+def _best_discard_shanten(counts: list[int], n_melds: int,
+                          fixed: list[int] | None = None) -> int:
+    """The lowest shanten any discard of this hand can reach.
+
+    Modified in this fork: the melds hold copies that the concealed part can no
+    longer use, so the shanten has to know about them.
+    """
     best = 99
     for t in range(34):
         if counts[t]:
             counts[t] -= 1
-            best = min(best, shanten(counts, n_melds))
+            best = min(best, shanten(counts, n_melds, fixed))
             counts[t] += 1
     return best
 
@@ -99,10 +106,14 @@ class RuleAgent:
         P = self.params
         counts = tiles.to_counts(state.hands[seat])
         n_melds = len(state.melds[seat])
+        # Modified in this fork: meld-aware shanten (the melds hold wall copies).
+        fixed = meld_counts(state.melds[seat])
         seen = _visible_counts(state, seat)
         out: dict[Action, float] = {}
         if state.phase is Phase.DISCARD:
-            table = discard_table(counts, n_melds)
+            # Modified in this fork: the melds hold copies that the concealed
+            # part can no longer use, so the shanten has to know about them.
+            table = discard_table(counts, n_melds, fixed)
             current = min(sh for sh, _ in table.values())
             # defence weight: 0 while pushing, large when far from tenpai under threat
             fold = 0.0
@@ -131,7 +142,7 @@ class RuleAgent:
                 suspects = []
             self.last_fold = fold  # read by agents that build on this one
             for a in legal:
-                score = self._turn_score(a, counts, n_melds, seen, table)
+                score = self._turn_score(a, counts, n_melds, seen, table, fixed)
                 if flush_suit is not None and a.tile is not None and \
                         a.type in (ActionType.DISCARD, ActionType.TING):
                     score += self._flush_bonus(a.tile, flush_suit, counts)
@@ -151,9 +162,9 @@ class RuleAgent:
                     score -= fold * danger
                 out[a] = score
         else:
-            base = shanten(counts, n_melds)
+            base = shanten(counts, n_melds, fixed)
             for a in legal:
-                out[a] = self._response_score(a, counts, n_melds, base, state, seat)
+                out[a] = self._response_score(a, counts, n_melds, base, state, seat, fixed)
         return out
 
     def _toitoi(self, state: GameState, seat: int, counts: list[int]) -> bool:
@@ -192,7 +203,7 @@ class RuleAgent:
 
     def _turn_score(
         self, a: Action, counts: list[int], n_melds: int, seen: list[int],
-        table: dict[int, tuple[int, list[int]]],
+        table: dict[int, tuple[int, list[int]]], fixed: list[int] | None = None,
     ) -> float:
         if a.type is ActionType.HU:
             return 1000.0
@@ -201,7 +212,10 @@ class RuleAgent:
             c = list(counts)
             concealed = c[a.tile] == 4
             c[a.tile] -= 4 if concealed else 1  # added kong upgrades an existing pon
-            sh = shanten(c, n_melds + 1 if concealed else n_melds)
+            # the kong holds four copies of the kind (three for an added kong)
+            after_fixed = list(fixed) if fixed is not None else [0] * 34
+            after_fixed[a.tile] += 4 if concealed else 1
+            sh = shanten(c, n_melds + 1 if concealed else n_melds, after_fixed)
             before = min(s for s, _ in table.values())
             return 50.0 if sh <= before else -50.0
         assert a.tile is not None
@@ -223,7 +237,7 @@ class RuleAgent:
 
     def _response_score(
         self, a: Action, counts: list[int], n_melds: int, base: int, state: GameState,
-        seat: int,
+        seat: int, fixed: list[int] | None = None,
     ) -> float:
         if a.type is ActionType.HU:
             return 1000.0
@@ -232,16 +246,24 @@ class RuleAgent:
         assert state.last_discard is not None
         _, t = state.last_discard
         c = list(counts)
+        # Modified in this fork: the new meld takes its copies out of the wall,
+        # so the shanten after the call has to know about them.
+        after_fixed = list(fixed) if fixed is not None else [0] * 34
         if a.type is ActionType.PON:
             c[t] -= 2
+            after_fixed[t] += 3
         elif a.type is ActionType.KONG:
             c[t] -= 3
-            return 1.0 if shanten(c, n_melds + 1) <= base else -1.0
+            after_fixed[t] += 4
+            return 1.0 if shanten(c, n_melds + 1, after_fixed) <= base else -1.0
         else:
             o1, o2 = _CHI_OFFSETS[a.type]
             c[t + o1] -= 1
             c[t + o2] -= 1
-        after = _best_discard_shanten(c, n_melds + 1)
+            after_fixed[t] += 1
+            after_fixed[t + o1] += 1
+            after_fixed[t + o2] += 1
+        after = _best_discard_shanten(c, n_melds + 1, after_fixed)
         P = self.params
         value_tiles = {31, 32, 33, 27 + state.seat_wind(seat), 27 + state.round_wind}
         if P.value_pon and a.type is ActionType.PON and t in value_tiles and after <= base:

@@ -10,7 +10,7 @@ from ai.danger import tile_danger, visible_counts
 from engine import tiles
 from engine.actions import Action, ActionType
 from engine.game import GameState, Phase, get_legal_actions
-from engine.hand import Meld
+from engine.hand import Meld, meld_counts
 from engine.score import WinContext, score_hand
 from engine.shanten import discard_table
 
@@ -62,7 +62,8 @@ def score_all_discards(state: GameState, seat: int, agent: RuleAgent | None = No
     declare_ok = {a.tile for a in legal if a.type is ActionType.TING}
     counts = tiles.to_counts(state.hands[seat])
     n_melds = len(state.melds[seat])
-    table = discard_table(counts, n_melds)
+    # Modified in this fork: meld-aware shanten (the melds hold wall copies).
+    table = discard_table(counts, n_melds, meld_counts(state.melds[seat]))
     seen = visible_counts(state, seat)
     agent = agent or RuleAgent(0.0)
     agent_scores = agent.scores(state, seat, legal)

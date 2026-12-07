@@ -71,8 +71,10 @@ def save_hand(
         "seats": seats, "result": s.result, "actions": actions or [],
         # practice hands start from a self-play position, not a fresh deal
         **({"scenario": dict(scenario)} if scenario else {}),
+        # Modified in this fork: the replay records the rules profile as well, so a
+        # replay is verified against the same tai table it was played with.
         "rules": {"base_points": s.rules.base_points, "tai_points": s.rules.tai_points,
-                  "tai_cap": s.rules.tai_cap},
+                  "tai_cap": s.rules.tai_cap, "profile": s.rules.profile},
         "scores_before": [s.scores[i] - (s.result.get("payments") or [0] * 4)[i]
                           for i in range(4)],
     }

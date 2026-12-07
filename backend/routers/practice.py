@@ -22,6 +22,7 @@ from backend.ws.hub import RoomConfig, RoomManager
 from engine import tiles
 from engine.actions import Action, ActionType
 from engine.game import GameState, Phase, acting_players, apply_action, get_legal_actions
+from engine.hand import meld_counts
 from engine.shanten import shanten
 from engine.wall import WALL_RESERVE
 
@@ -112,7 +113,8 @@ def _find_defense(rng: random.Random) -> tuple[int, int, int]:
             if (s.phase is Phase.DISCARD and not s.declared_ting[p]
                     and any(s.declared_ting[q] for q in range(4) if q != p)
                     and s.drawable() > 20
-                    and shanten(tiles.to_counts(s.hands[p]), len(s.melds[p])) >= 1):
+                    and shanten(tiles.to_counts(s.hands[p]), len(s.melds[p]),
+                                         meld_counts(s.melds[p])) >= 1):
                 return seed, step, p
             s, _ = apply_action(s, p, agents[p].act(s, p, get_legal_actions(s, p)))
             step += 1
@@ -170,7 +172,8 @@ def _waits(s: GameState, q: int) -> list[int]:
     counts = tiles.to_counts(s.hands[q])
     if sum(counts) % 3 == 2:  # winner's hand already includes the winning tile
         return []
-    return waiting_tiles(counts, len(s.melds[q]))
+    # Modified in this fork: the melds have taken copies out of the wall.
+    return waiting_tiles(counts, len(s.melds[q]), meld_counts(s.melds[q]))
 
 
 @router.post("/defense/start")

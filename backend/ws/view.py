@@ -7,7 +7,7 @@ from typing import Any
 from engine import tiles
 from engine.actions import ActionType
 from engine.game import GameState, Phase, acting_players, get_legal_actions
-from engine.hand import MeldType
+from engine.hand import MeldType, meld_counts
 from engine.shanten import shanten_after_discards
 from engine.ting import is_tenpai, waiting_tiles
 
@@ -111,7 +111,10 @@ def discard_waits(s: GameState, seat: int) -> dict[str, list[list[int]]]:
              if a.type in (ActionType.DISCARD, ActionType.TING) and a.tile is not None}
     counts = tiles.to_counts(s.hands[seat])
     n_melds = len(s.melds[seat])
-    after = shanten_after_discards(counts, n_melds)
+    # Modified in this fork: the melds have taken copies out of the wall, so the
+    # shanten and the waiting tiles have to know about them.
+    fixed = meld_counts(s.melds[seat])
+    after = shanten_after_discards(counts, n_melds, fixed)
     seen = _seen_on_table(s, seat)
     out: dict[str, list[list[int]]] = {}
     for t in sorted(legal):
@@ -119,7 +122,7 @@ def discard_waits(s: GameState, seat: int) -> dict[str, list[list[int]]]:
             continue
         rest = list(counts)
         rest[t] -= 1
-        waits = waiting_tiles(rest, n_melds)
+        waits = waiting_tiles(rest, n_melds, fixed)
         out[str(t)] = [[w, max(0, 4 - rest[w] - seen[w] - (1 if w == t else 0))] for w in waits]
     return out
 
@@ -150,7 +153,7 @@ def ready_waits(s: GameState, seat: int) -> list[list[int]]:
         hand.remove(s.last_draw)
     counts = tiles.to_counts(hand)
     seen = _seen_on_table(s, seat)
-    waits = waiting_tiles(counts, len(s.melds[seat]))
+    waits = waiting_tiles(counts, len(s.melds[seat]), meld_counts(s.melds[seat]))
     return [[w, max(0, 4 - counts[w] - seen[w])] for w in waits]
 
 
@@ -159,6 +162,13 @@ def draw_summary(s: GameState) -> dict[str, Any]:
     assert s.result is not None
     return {
         "reason": s.result.get("reason"),
-        "tenpai": [is_tenpai(tiles.to_counts(s.hands[p]), len(s.melds[p])) for p in range(4)],
+        "tenpai": [
+            is_tenpai(
+                tiles.to_counts(s.hands[p]),
+                len(s.melds[p]),
+                meld_counts(s.melds[p]),
+            )
+            for p in range(4)
+        ],
         "declared": list(s.declared_ting),
     }

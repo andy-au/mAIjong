@@ -11,7 +11,7 @@ from ai.explainability.candidate_scorer import best_tai_for_waits, score_all_dis
 from engine import tiles
 from engine.actions import ActionType
 from engine.game import GameState, Phase, acting_players, apply_action, get_legal_actions, new_game
-from engine.hand import Meld
+from engine.hand import Meld, meld_counts
 from engine.shanten import discard_table, shanten, uke_ire
 
 
@@ -33,12 +33,14 @@ def analyze_hand(h: HandInput) -> dict[str, Any]:
     if size not in (need + 1, need + 2) or max(counts, default=0) > 4:
         raise ValueError(f"手牌應有 {need + 1} 或 {need + 2} 張（目前 {size} 張）")
     out: dict[str, Any] = {"tiles": size, "melds": n_melds}
+    # Modified in this fork: meld-aware shanten (the melds hold wall copies).
+    fixed = meld_counts(h.melds)
     if size == need + 2:
-        out["shanten"] = shanten(counts, n_melds)
-        table = discard_table(counts, n_melds)
+        out["shanten"] = shanten(counts, n_melds, fixed)
+        table = discard_table(counts, n_melds, fixed)
         ranked = []
         for t, (sh, uke) in table.items():
-            live = sum(4 - counts[u] + (1 if u == t else 0) for u in uke)
+            live = sum(4 - counts[u] - fixed[u] + (1 if u == t else 0) for u in uke)
             entry: dict[str, Any] = {"tile": t, "name": tiles.name(t), "shanten_after": sh,
                                      "uke_ire": uke, "uke_count": live}
             if sh == 0:
@@ -51,11 +53,11 @@ def analyze_hand(h: HandInput) -> dict[str, Any]:
         ranked.sort(key=lambda e: (e["shanten_after"], -e["uke_count"], e["tile"]))
         out["discards"] = ranked
     else:
-        sh = shanten(counts, n_melds)
+        sh = shanten(counts, n_melds, fixed)
         out["shanten"] = sh
-        uke = uke_ire(counts, n_melds)
+        uke = uke_ire(counts, n_melds, fixed)
         out["uke_ire"] = uke
-        out["uke_count"] = sum(4 - counts[u] for u in uke)
+        out["uke_count"] = sum(4 - counts[u] - fixed[u] for u in uke)
         if sh == 0:
             out["waits"] = [
                 {"tile": w, "name": tiles.name(w),
