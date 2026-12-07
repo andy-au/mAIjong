@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from engine.game import Phase, acting_players, apply_action, get_legal_actions, new_game
-from maijong_sdk.base_agent import BaseAgent
-from maijong_sdk.types import GameInfo, observe
+from taiwan_mahjong_sdk.base_agent import BaseAgent
+from taiwan_mahjong_sdk.types import GameInfo, observe
 
 
 @dataclass

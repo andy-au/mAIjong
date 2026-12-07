@@ -1,7 +1,7 @@
-"""Train a small DQN with the SDK environment (pip install maijong-sdk[rl] torch).
+"""Train a small DQN with the SDK environment (pip install taiwan-mahjong-sdk[rl] torch).
 
 python dqn_example.py --episodes 2000 --opponent rule --output my_model.pt --seed 42
-Then submit with:  maijong submit --agent dqn_agent.py:DQNAgent --model my_model.pt --name "MyDQN"
+Then submit with:  taiwan-mahjong submit --agent dqn_agent.py:DQNAgent --model my_model.pt --name "MyDQN"
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ import random
 
 import numpy as np
 import torch
-from maijong_sdk.agents import OPPONENT_NAMES, make_opponent
-from maijong_sdk.env import MahjongEnv
+from taiwan_mahjong_sdk.agents import OPPONENT_NAMES, make_opponent
+from taiwan_mahjong_sdk.env import MahjongEnv
 from torch import nn
 
 

@@ -1,9 +1,12 @@
-"""maijong CLI: package, validate and submit agents (SPEC 06.3, 06.4).
+"""taiwan-mahjong CLI: package, validate and submit agents (SPEC 06.3, 06.4).
 
-maijong pack     --agent agent.py:MyAgent [--model model.pt] --name "MyBot v1"
-maijong validate submission.zip
-maijong submit   --agent agent.py:MyAgent [--model model.pt] --name "MyBot v1" \
-                 --token $MAIJONG_API_TOKEN
+Modified in this fork: the command line is renamed from `maijong` to
+`taiwan-mahjong`, matching the renamed distribution.
+
+taiwan-mahjong pack     --agent agent.py:MyAgent [--model model.pt] --name "MyBot v1"
+taiwan-mahjong validate submission.zip
+taiwan-mahjong submit   --agent agent.py:MyAgent [--model model.pt] --name "MyBot v1" \
+                 --token $TAIWAN_MAHJONG_API_TOKEN
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from maijong_sdk import __version__
+from taiwan_mahjong_sdk import __version__
 
 ALLOWED_REQUIREMENTS = ("torch", "numpy")
 
@@ -44,7 +47,7 @@ def pack(agent: str, model: Path | None, name: str, description: str,
 
 
 def validate(zip_path: Path, games: int = 10) -> dict[str, object]:
-    from maijong_sdk.validation import validate_submission
+    from taiwan_mahjong_sdk.validation import validate_submission
 
     with tempfile.TemporaryDirectory() as d:
         with zipfile.ZipFile(zip_path) as z:
@@ -70,7 +73,7 @@ def submit(zip_path: Path, token: str, api: str) -> dict[str, object]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(prog="maijong", description=__doc__,
+    ap = argparse.ArgumentParser(prog="taiwan-mahjong", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("pack", "submit"):
@@ -82,9 +85,12 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument("--requirements", type=Path)
         p.add_argument("--out", type=Path, default=Path("submission.zip"))
         if name == "submit":
-            p.add_argument("--token", default=os.environ.get("MAIJONG_API_TOKEN"))
-            p.add_argument("--api", default=os.environ.get("MAIJONG_API_URL",
-                                                           "http://localhost:8000"))
+            # Modified in this fork: the environment variables are renamed; the
+            # upstream names still work so old scripts do not break.
+            p.add_argument("--token", default=os.environ.get("TAIWAN_MAHJONG_API_TOKEN")
+                           or os.environ.get("MAIJONG_API_TOKEN"))
+            p.add_argument("--api", default=os.environ.get("TAIWAN_MAHJONG_API_URL")
+                           or os.environ.get("MAIJONG_API_URL", "http://localhost:8000"))
     v = sub.add_parser("validate")
     v.add_argument("zip", type=Path)
     v.add_argument("--games", type=int, default=10)
@@ -105,7 +111,7 @@ def main(argv: list[str] | None = None) -> None:
           f"slowest {report['max_decision_s']}s")
     if args.cmd == "submit":
         if not args.token:
-            raise SystemExit("--token or MAIJONG_API_TOKEN is required")
+            raise SystemExit("--token or TAIWAN_MAHJONG_API_TOKEN is required")
         print(json.dumps(submit(zip_path, args.token, args.api), ensure_ascii=False, indent=2))
 
 

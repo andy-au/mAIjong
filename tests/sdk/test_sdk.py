@@ -2,10 +2,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from maijong_sdk.agents import GreedyAgent, RandomAgent
-from maijong_sdk.cli import pack, validate
-from maijong_sdk.evaluate import evaluate
-from maijong_sdk.runner import play_hand
+from taiwan_mahjong_sdk.agents import GreedyAgent, RandomAgent
+from taiwan_mahjong_sdk.cli import pack, validate
+from taiwan_mahjong_sdk.evaluate import evaluate
+from taiwan_mahjong_sdk.runner import play_hand
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "sdk" / "examples"
 
@@ -28,7 +28,7 @@ def test_pack_and_validate_example(tmp_path: Path):
 def test_validation_rejects_illegal_agent(tmp_path: Path):
     src = tmp_path / "bad.py"
     src.write_text(
-        "from maijong_sdk import Action, ActionType, BaseAgent\n"
+        "from taiwan_mahjong_sdk import Action, ActionType, BaseAgent\n"
         "class Bad(BaseAgent):\n"
         "    def decide(self, obs, legal):\n"
         "        return Action(ActionType.PON)\n")
@@ -47,9 +47,9 @@ def test_pack_rejects_disallowed_requirements(tmp_path: Path):
 def test_sdk_env_and_feature_parity():
     pytest.importorskip("gymnasium")
     from gymnasium.utils.env_checker import check_env
-    from maijong_sdk.env import MahjongEnv
-    from maijong_sdk.features import encode as sdk_encode
-    from maijong_sdk.types import observe
+    from taiwan_mahjong_sdk.env import MahjongEnv
+    from taiwan_mahjong_sdk.features import encode as sdk_encode
+    from taiwan_mahjong_sdk.types import observe
 
     from ai.features import encode as platform_encode
     from engine.game import acting_players, new_game
@@ -64,19 +64,19 @@ def test_sdk_env_and_feature_parity():
 def test_load_agent_from_file_path_and_module():
     from pathlib import Path
 
-    from maijong_sdk.evaluate import load_agent
+    from taiwan_mahjong_sdk.evaluate import load_agent
 
     examples = Path(__file__).resolve().parents[2] / "sdk" / "examples"
     by_path = load_agent(f"{examples / 'greedy_agent.py'}:MyGreedyAgent")
     assert type(by_path).__name__ == "MyGreedyAgent"
-    assert type(load_agent("maijong_sdk.agents:GreedyAgent")).__name__ == "GreedyAgent"
+    assert type(load_agent("taiwan_mahjong_sdk.agents:GreedyAgent")).__name__ == "GreedyAgent"
 
 
 def test_opponents_by_name_match_the_docs():
     import subprocess
     import sys
 
-    from maijong_sdk.agents import OPPONENT_NAMES, make_opponent
+    from taiwan_mahjong_sdk.agents import OPPONENT_NAMES, make_opponent
 
     assert set(OPPONENT_NAMES) == {"rule", "greedy", "random"}
     assert isinstance(make_opponent("rule"), GreedyAgent)
@@ -86,7 +86,7 @@ def test_opponents_by_name_match_the_docs():
     res = evaluate(GreedyAgent(), "rule", games=4)
     assert res["games"] == 4
     # the commands as SPEC 06.3 writes them
-    out = subprocess.run([sys.executable, "-m", "maijong_sdk.evaluate", "--agent",
+    out = subprocess.run([sys.executable, "-m", "taiwan_mahjong_sdk.evaluate", "--agent",
                           f"{EXAMPLES / 'greedy_agent.py'}:MyGreedyAgent", "--opponent", "rule",
                           "--games", "4"], capture_output=True, text=True, timeout=120)
     assert out.returncode == 0 and "vs rule" in out.stdout, out.stderr

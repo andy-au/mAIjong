@@ -85,7 +85,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.sandbox
-    image: maijong-sandbox
+    image: taiwan-mahjong-sandbox
     profiles: ["tools"]
 
 volumes:

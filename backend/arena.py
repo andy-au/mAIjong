@@ -15,8 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from maijong_sdk.types import GameInfo, observe
-from maijong_sdk.validation import AgentFailure, RemoteAgent
+from taiwan_mahjong_sdk.types import GameInfo, observe
+from taiwan_mahjong_sdk.validation import AgentFailure, RemoteAgent
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 

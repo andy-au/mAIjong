@@ -1,7 +1,7 @@
 from collections import Counter
 
 import pytest
-from maijong_sdk.types import observe
+from taiwan_mahjong_sdk.types import observe
 
 from ai.agents import LEVEL5_PARAMS, RuleAgent
 from ai.agents.rule_agent import _visible_counts

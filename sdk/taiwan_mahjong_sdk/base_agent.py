@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from maijong_sdk.types import Action, GameInfo, Observation
+from taiwan_mahjong_sdk.types import Action, GameInfo, Observation
 
 
 class BaseAgent(ABC):

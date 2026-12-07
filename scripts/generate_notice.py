@@ -20,7 +20,7 @@ HEADER = """mAIjong
 Copyright 2026-present ShiYu Huang (黃士育) and mAIjong contributors
 
 The platform (engine, backend, AI training pipeline and frontend) is licensed under the
-Apache License, Version 2.0 (see LICENSE). The sdk/ directory (maijong-sdk) is licensed
+Apache License, Version 2.0 (see LICENSE). The sdk/ directory (taiwan-mahjong-sdk) is licensed
 under the MIT License (see sdk/LICENSE).
 
 This product includes the third-party software listed below, each under its own licence.

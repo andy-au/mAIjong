@@ -5,8 +5,8 @@ from __future__ import annotations
 import random
 
 from engine.shanten import discard_table, shanten
-from maijong_sdk.base_agent import BaseAgent
-from maijong_sdk.types import Action, ActionType, Observation
+from taiwan_mahjong_sdk.base_agent import BaseAgent
+from taiwan_mahjong_sdk.types import Action, ActionType, Observation
 
 _CHI = {ActionType.CHI_LOW: (-2, -1), ActionType.CHI_MID: (-1, 1), ActionType.CHI_HIGH: (1, 2)}
 

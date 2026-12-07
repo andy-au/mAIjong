@@ -2,7 +2,7 @@
 
 import random
 
-from maijong_sdk import Action, BaseAgent, Observation
+from taiwan_mahjong_sdk import Action, BaseAgent, Observation
 
 
 class MyRandomAgent(BaseAgent):

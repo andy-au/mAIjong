@@ -8,7 +8,7 @@ from tests.backend.test_agents import EXAMPLES
 
 
 def submit_greedy(client, token, tmp_path, name="Greedy"):
-    from maijong_sdk.cli import pack
+    from taiwan_mahjong_sdk.cli import pack
 
     z = pack(f"{EXAMPLES / 'greedy_agent.py'}:MyGreedyAgent", None, name, "", None,
              tmp_path / f"{name}.zip")

@@ -120,7 +120,7 @@ def main(
         sources = [
             *sorted(ROOT.glob("ai/**/*.py")),
             *sorted(ROOT.glob("engine/**/*.py")),
-            *sorted(ROOT.glob("sdk/maijong_sdk/*.py")),
+            *sorted(ROOT.glob("sdk/taiwan_mahjong_sdk/*.py")),
             ROOT / "backend/ws/view.py",
             ROOT / "research/action_counterfactuals.py",
             ROOT / "research/offline_data.py",

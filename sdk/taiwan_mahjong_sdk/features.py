@@ -1,4 +1,4 @@
-"""Observation → tensors (SPEC 05.2). Requires numpy (pip install maijong-sdk[rl]).
+"""Observation → tensors (SPEC 05.2). Requires numpy (pip install taiwan-mahjong-sdk[rl]).
 
 tiles: (34, 14) float32 channels
   0 own hand counts · 1 own melds · 2 own discards · 3-5 discards of next/opposite/previous
@@ -15,7 +15,7 @@ import numpy as np
 from engine.actions import Action, encode_action
 from engine.score import flower_items
 from engine.shanten import shanten, shanten_after_discards, uke_ire
-from maijong_sdk.types import Observation
+from taiwan_mahjong_sdk.types import Observation
 
 N_CHANNELS = 14
 N_SCALARS = 13

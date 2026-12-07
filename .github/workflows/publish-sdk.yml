@@ -1,8 +1,12 @@
 name: Publish SDK
 
+# Modified in this fork: the distributions are renamed ("taiwan-mahjong-engine"
+# and "taiwan-mahjong-sdk", see NOTICE) and the trigger tag follows the new
+# name.  The engine is published before the SDK, because the SDK depends on it
+# and pip cannot install the SDK before its dependency is on PyPI.
 on:
   push:
-    tags: ["sdk-v*"]
+    tags: ["taiwan-mahjong-sdk-v*"]
 
 jobs:
   build:
@@ -12,16 +16,16 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
-      - name: Build maijong-engine
-        run: uv build packages/maijong-engine --wheel --out-dir dist  # wheel only: it vendors ../../engine
-      - name: Build maijong-sdk
+      - name: Build taiwan-mahjong-engine
+        run: uv build packages/taiwan-mahjong-engine --wheel --out-dir dist  # wheel only: it vendors ../../engine
+      - name: Build taiwan-mahjong-sdk
         run: uv build sdk --out-dir dist
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/
 
-  publish:
+  publish-engine:
     needs: build
     runs-on: ubuntu-latest
     environment: pypi
@@ -33,3 +37,22 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          patterns: "taiwan_mahjong_engine-*"
+
+  publish-sdk:
+    needs: publish-engine
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          patterns: "taiwan_mahjong_sdk-*"

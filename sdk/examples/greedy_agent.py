@@ -1,10 +1,10 @@
 """A rule-based agent built on the engine's shanten tables.
 
-python -m maijong_sdk.evaluate --agent greedy_agent:MyGreedyAgent --opponent random
+python -m taiwan_mahjong_sdk.evaluate --agent greedy_agent:MyGreedyAgent --opponent random
 """
 
-from maijong_sdk import Action, ActionType, BaseAgent, Observation
-from maijong_sdk.agents import GreedyAgent
+from taiwan_mahjong_sdk import Action, ActionType, BaseAgent, Observation
+from taiwan_mahjong_sdk.agents import GreedyAgent
 
 
 class MyGreedyAgent(BaseAgent):

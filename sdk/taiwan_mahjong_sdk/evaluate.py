@@ -1,6 +1,6 @@
 """Evaluate an agent locally against reference opponents.
 
-python -m maijong_sdk.evaluate --agent my_agent.py:MyAgent --opponent rule --games 1000
+python -m taiwan_mahjong_sdk.evaluate --agent my_agent.py:MyAgent --opponent rule --games 1000
 (`my_module:MyAgent` on the import path works too)
 """
 
@@ -12,13 +12,14 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from maijong_sdk.agents import OPPONENT_NAMES, make_opponent
-from maijong_sdk.base_agent import BaseAgent
-from maijong_sdk.runner import play_hand
+from taiwan_mahjong_sdk.agents import OPPONENT_NAMES, make_opponent
+from taiwan_mahjong_sdk.base_agent import BaseAgent
+from taiwan_mahjong_sdk.runner import play_hand
 
 
 def load_agent(spec: str) -> BaseAgent:
-    """`path/to/file.py:ClassName` (same as `maijong pack`) or `package.module:ClassName`."""
+    """`path/to/file.py:ClassName` (same as `taiwan-mahjong pack`) or
+    `package.module:ClassName`."""
     module, _, cls = spec.partition(":")
     if module.endswith(".py"):
         path = Path(module).resolve()

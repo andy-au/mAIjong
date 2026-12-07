@@ -1,6 +1,6 @@
 """Line-delimited JSON protocol for running untrusted agents in a separate process.
 
-Child:   python -m maijong_sdk.sandbox <submission_dir>
+Child:   python -m taiwan_mahjong_sdk.sandbox <submission_dir>
 Parent:  writes {"op": "start"|"decide"|"end", ...} lines, reads one JSON reply per line.
 
 The platform enforces the 5 s decision limit and kills the process on violations.
@@ -14,8 +14,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from maijong_sdk.base_agent import BaseAgent
-from maijong_sdk.types import Action, GameInfo, Observation
+from taiwan_mahjong_sdk.base_agent import BaseAgent
+from taiwan_mahjong_sdk.types import Action, GameInfo, Observation
 
 
 def load_submission(directory: Path) -> BaseAgent:
@@ -30,7 +30,7 @@ def load_submission(directory: Path) -> BaseAgent:
     cls = getattr(mod, manifest["agent_class"])
     agent = cls()
     if not isinstance(agent, BaseAgent):
-        raise TypeError("agent_class must subclass maijong_sdk.BaseAgent")
+        raise TypeError("agent_class must subclass taiwan_mahjong_sdk.BaseAgent")
     return agent
 
 

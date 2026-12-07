@@ -1,6 +1,6 @@
 """Run a submission in a child process and check it obeys the rules (SPEC 06.4 / P9-5).
 
-Uses Docker with networking disabled when available (MAIJONG_SANDBOX=docker); otherwise
+Uses Docker with networking disabled when available (TAIWAN_MAHJONG_SANDBOX=docker); otherwise
 a plain subprocess with resource limits. Each decision must arrive within 5 seconds.
 """
 
@@ -18,8 +18,8 @@ from typing import Any
 
 from engine.actions import Action
 from engine.game import Phase, acting_players, apply_action, get_legal_actions, new_game
-from maijong_sdk.agents import RandomAgent
-from maijong_sdk.types import GameInfo, observe
+from taiwan_mahjong_sdk.agents import RandomAgent
+from taiwan_mahjong_sdk.types import GameInfo, observe
 
 DECISION_LIMIT = 5.0
 MEMORY_LIMIT = 2 * 1024**3
@@ -39,20 +39,20 @@ def _limits() -> None:  # runs in the child before exec
 
 
 class RemoteAgent:
-    """Talks to `python -m maijong_sdk.sandbox <dir>` over stdin/stdout."""
+    """Talks to `python -m taiwan_mahjong_sdk.sandbox <dir>` over stdin/stdout."""
 
     def __init__(self, directory: Path, limit: float = DECISION_LIMIT) -> None:
         self.limit = limit
         self.decision_times: list[float] = []
-        use_docker = os.environ.get("MAIJONG_SANDBOX") == "docker" and shutil.which("docker")
+        use_docker = os.environ.get("TAIWAN_MAHJONG_SANDBOX") == "docker" and shutil.which("docker")
         if use_docker:
             cmd = ["docker", "run", "--rm", "-i", "--network", "none", "--memory", "2g",
                    "-v", f"{directory.resolve()}:/submission:ro",
-                   os.environ.get("MAIJONG_SANDBOX_IMAGE", "maijong-sandbox"),
-                   "python", "-m", "maijong_sdk.sandbox", "/submission"]
+                   os.environ.get("TAIWAN_MAHJONG_SANDBOX_IMAGE", "taiwan-mahjong-sandbox"),
+                   "python", "-m", "taiwan_mahjong_sdk.sandbox", "/submission"]
             preexec = None
         else:
-            cmd = [sys.executable, "-m", "maijong_sdk.sandbox", str(directory)]
+            cmd = [sys.executable, "-m", "taiwan_mahjong_sdk.sandbox", str(directory)]
             preexec = _limits if os.name == "posix" and sys.platform != "darwin" else None
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, text=True, preexec_fn=preexec)

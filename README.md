@@ -162,7 +162,7 @@ flowchart LR
     B --> DB[("SQLite / PostgreSQL")]
     B -. "選用" .-> R[("Redis")]
     B -. "選用" .-> S[("S3 相容儲存")]
-    SDK["maijong-sdk"] --> E
+    SDK["taiwan-mahjong-sdk"] --> E
     SDK --> B
 ~~~
 
@@ -293,7 +293,7 @@ flowchart LR
 
 ### 觀測特徵與資訊限制
 
-[SDK 特徵編碼](sdk/maijong_sdk/features.py) 將觀測轉為 `float32`。34 種牌只含一般牌，花牌資訊由 scalar 與觀測結構表示；對手暗牌不會出現在 SDK 觀測中。
+[SDK 特徵編碼](sdk/taiwan_mahjong_sdk/features.py) 將觀測轉為 `float32`。34 種牌只含一般牌，花牌資訊由 scalar 與觀測結構表示；對手暗牌不會出現在 SDK 觀測中。
 
 | `tiles` 通道 | 內容 |
 | --- | --- |
@@ -434,10 +434,10 @@ uv run python -m ai.training.duplicate ppo:checkpoints/ppo_v7.pt \
 
 ## 開發自己的代理程式
 
-`maijong-sdk` 定義觀測、合法動作、驗證與打包流程；`sdk/examples/` 有隨機、貪婪與 DQN／PPO 範例。最小代理：
+`taiwan-mahjong-sdk` 定義觀測、合法動作、驗證與打包流程；`sdk/examples/` 有隨機、貪婪與 DQN／PPO 範例。最小代理：
 
 ~~~python
-from maijong_sdk import Action, BaseAgent, Observation
+from taiwan_mahjong_sdk import Action, BaseAgent, Observation
 
 class MyAgent(BaseAgent):
     def decide(self, obs: Observation, legal_actions: list[Action]) -> Action:
@@ -447,11 +447,11 @@ class MyAgent(BaseAgent):
 在本倉庫的 `uv` 環境中可以評估並打包：
 
 ~~~bash
-uv run python -m maijong_sdk.evaluate --agent my_agent.py:MyAgent \
+uv run python -m taiwan_mahjong_sdk.evaluate --agent my_agent.py:MyAgent \
   --opponent greedy --games 200
-uv run python -m maijong_sdk.cli pack --agent my_agent.py:MyAgent \
+uv run python -m taiwan_mahjong_sdk.cli pack --agent my_agent.py:MyAgent \
   --name "My Bot v1"
-uv run python -m maijong_sdk.cli validate submission.zip
+uv run python -m taiwan_mahjong_sdk.cli validate submission.zip
 ~~~
 
 將 `submission.zip` 上傳至網站的「社群 AI」，通過 10 手驗證後會進入競技場；封裝可包含 `model.pt`，額外需求僅允許 `torch` 與 `numpy`。SDK 可於 `sdk/` 獨立安裝，要求 Python 3.10+，詳見 [SDK 設定](sdk/pyproject.toml)。
@@ -473,7 +473,7 @@ flowchart LR
 
 每次決策上限為 5 秒，執行器會檢查回傳動作是否合法；壓縮檔上限為 200 MB，允許的檔案是 `agent.py`、`manifest.json`、`requirements.txt` 與選用的 `model.pt`。單檔代理應將輔助邏輯放在同一個 `agent.py`，並保持 stdout 供協定使用。
 
-`MAIJONG_SANDBOX=docker` 且 Docker 可用時，驗證器會以無網路、唯讀 submission 掛載與記憶體限制執行代理；否則使用子程序，部分平台可施加資源限制。兩種模式的隔離能力不同，接受外部代理的部署應明確配置 Docker 沙盒。實作見 [validation.py](sdk/maijong_sdk/validation.py)。
+`TAIWAN_MAHJONG_SANDBOX=docker` 且 Docker 可用時，驗證器會以無網路、唯讀 submission 掛載與記憶體限制執行代理；否則使用子程序，部分平台可施加資源限制。兩種模式的隔離能力不同，接受外部代理的部署應明確配置 Docker 沙盒。實作見 [validation.py](sdk/taiwan_mahjong_sdk/validation.py)。
 
 ## 部署、設定與測試
 

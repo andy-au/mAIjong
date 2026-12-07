@@ -75,7 +75,7 @@ def _check_zip(raw: bytes) -> tuple[dict[str, Any], zipfile.ZipFile]:
 
 def _validate_later(agent_id: str, directory: Path) -> None:
     def run() -> None:
-        from maijong_sdk.validation import validate_submission
+        from taiwan_mahjong_sdk.validation import validate_submission
 
         try:
             report = validate_submission(directory, games=10)

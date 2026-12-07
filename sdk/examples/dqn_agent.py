@@ -4,9 +4,9 @@ from pathlib import Path
 
 import torch
 from dqn_example import QNet
-from maijong_sdk import Action, BaseAgent, Observation
-from maijong_sdk.features import encode, legal_mask
-from maijong_sdk.types import decode_action
+from taiwan_mahjong_sdk import Action, BaseAgent, Observation
+from taiwan_mahjong_sdk.features import encode, legal_mask
+from taiwan_mahjong_sdk.types import decode_action
 
 
 class DQNAgent(BaseAgent):

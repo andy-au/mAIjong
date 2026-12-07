@@ -123,7 +123,7 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         paths = sorted((ROOT / 'data/rollq').glob('*.npz'))
         sources = [*sorted(ROOT.glob('ai/**/*.py')), *sorted(ROOT.glob('engine/**/*.py')),
-                   *sorted(ROOT.glob('sdk/maijong_sdk/*.py')), Path(__file__).resolve()]
+                   *sorted(ROOT.glob('sdk/taiwan_mahjong_sdk/*.py')), Path(__file__).resolve()]
         plan = {'seed': SEED, 'losses': ['huber', 'mse'], 'epochs': 4, 'batch': 512,
                 'device': 'mps', 'torch': torch.__version__, 'lr': 3e-4,
                 'scale': 100.0, 'zero_output_initialization': True,

@@ -1,20 +1,21 @@
-# Modified in this fork: requires-python corrected to >=3.12 (maijong-engine uses
+# Modified in this fork: requires-python corrected to >=3.12 (the engine uses
 # enum.StrEnum and the engine itself requires 3.12).
 #
-# NOTE before publishing: PyPI names "maijong", "maijong-engine" and "maijong-sdk"
-# were free at fork time (2026-12-07), but upstream mAIjong publishes under these
-# names via .github/workflows/publish-sdk.yml. Pick distinct names for this fork
-# before the first release, or the fork and upstream will fight over PyPI ownership.
+# Modified in this fork: the distribution is published as "taiwan-mahjong-sdk" and
+# the import package as "taiwan_mahjong_sdk".  Upstream mAIjong publishes under
+# "maijong", "maijong-engine" and "maijong-sdk" (.github/workflows/publish-sdk.yml),
+# so the fork must not use those names on PyPI: the names were free at fork time
+# (2026-12-07) and would otherwise be a fight over PyPI ownership.
 [project]
-name = "maijong-sdk"
+name = "taiwan-mahjong-sdk"
 version = "1.0.0"
 description = "Build, train and submit Taiwanese 16-tile mahjong agents for the mAIjong platform."
-# Upstream declared ">=3.10", but maijong-engine uses enum.StrEnum (3.11+) and the
+# Upstream declared ">=3.10", but the engine uses enum.StrEnum (3.11+) and the
 # engine itself requires 3.12. Corrected to match.
 requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "ShiYu Huang (黃士育)" }]
-dependencies = ["maijong-engine>=0.1"]
+dependencies = ["taiwan-mahjong-engine>=0.1"]
 classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
@@ -25,14 +26,14 @@ classifiers = [
 rl = ["numpy>=1.26", "gymnasium>=0.29"]
 
 [project.scripts]
-maijong = "maijong_sdk.cli:main"
+taiwan-mahjong = "taiwan_mahjong_sdk.cli:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["maijong_sdk"]
+packages = ["taiwan_mahjong_sdk"]
 
 [tool.uv.sources]
-maijong-engine = { path = "../packages/maijong-engine" }
+taiwan-mahjong-engine = { path = "../packages/taiwan-mahjong-engine" }

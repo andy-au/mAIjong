@@ -24,8 +24,8 @@ def main(out: Path = OUT, hands_per_source: int = 512, hands_per_shard: int = 12
     out.mkdir(parents=True, exist_ok=False)
     sources = [ROOT / 'data/bc/rule_100k.jsonl.gz', ROOT / 'data/bc/lv5_100k.jsonl.gz']
     code = [Path(__file__).resolve(), ROOT / 'research/offline_data.py', ROOT / 'ai/features.py',
-            ROOT / 'ai/history.py', ROOT / 'sdk/maijong_sdk/features.py',
-            ROOT / 'sdk/maijong_sdk/types.py', *sorted(ROOT.glob('engine/*.py'))]
+            ROOT / 'ai/history.py', ROOT / 'sdk/taiwan_mahjong_sdk/features.py',
+            ROOT / 'sdk/taiwan_mahjong_sdk/types.py', *sorted(ROOT.glob('engine/*.py'))]
     plan = {'hands_per_source': hands_per_source, 'hands_per_shard': hands_per_shard,
             'history_length': 0,
             'gamma': 1.0, 'payment_scale': 0.005, 'keep_forced_actions': True,

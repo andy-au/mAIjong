@@ -2,19 +2,16 @@
 # so a 3.10 install fails at import time).
 #
 # The top-level "engine" package name is deliberately left as upstream had it: the
-# published maijong-sdk depends on this distribution providing "engine", and
-# sdk/maijong_sdk/*.py imports it as "from engine.actions import ...". The root
+# published taiwan-mahjong-sdk depends on this distribution providing "engine", and
+# sdk/taiwan_mahjong_sdk/*.py imports it as "from engine.actions import ...". The root
 # project also ships an "engine" package, but the root project is never published to
 # PyPI, so the two are never installed into the same environment.
 #
-# NOTE: the root project now ships the same "engine" package *and* the rules
-# profiles, so installing both distributions into one environment overwrites the
-# same files.  The contents are built from the same source tree, so this is
-# harmless, but the plan is to delete this directory once the fork's own
-# distribution name has been chosen (the upstream names "maijong", "maijong-engine"
-# and "maijong-sdk" are taken).
+# NOTE: the root project ships the same "engine" package *and* the rules profiles,
+# so installing both distributions into one environment overwrites the same files.
+# The contents are built from the same source tree, so this is harmless.
 [project]
-name = "maijong-engine"
+name = "taiwan-mahjong-engine"
 version = "0.1.0"
 description = "Taiwanese 16-tile mahjong rule engine used by mAIjong."
 # Upstream declared ">=3.10", but engine/actions.py and engine/hand.py use enum.StrEnum

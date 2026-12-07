@@ -1,4 +1,4 @@
-"""Train with sb3-contrib MaskablePPO (pip install maijong-sdk[rl] sb3-contrib).
+"""Train with sb3-contrib MaskablePPO (pip install taiwan-mahjong-sdk[rl] sb3-contrib).
 
 python ppo_example.py --steps 200000 --output ppo_model.zip
 """
@@ -9,8 +9,8 @@ import argparse
 
 import gymnasium as gym
 import numpy as np
-from maijong_sdk.agents import OPPONENT_NAMES, make_opponent
-from maijong_sdk.env import MahjongEnv
+from taiwan_mahjong_sdk.agents import OPPONENT_NAMES, make_opponent
+from taiwan_mahjong_sdk.env import MahjongEnv
 
 
 class Flatten(gym.ObservationWrapper):

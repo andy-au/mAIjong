@@ -59,7 +59,7 @@ def main():
 
 def run():
     sources = [*sorted(ROOT.glob('ai/**/*.py')), *sorted(ROOT.glob('engine/**/*.py')),
-               *sorted(ROOT.glob('sdk/maijong_sdk/*.py')), ROOT / 'backend/ws/view.py',
+               *sorted(ROOT.glob('sdk/taiwan_mahjong_sdk/*.py')), ROOT / 'backend/ws/view.py',
                Path(__file__).resolve()]
     hashes = [sha(ROOT / 'checkpoints/ppo_v7.pt'), sha(ROOT / 'checkpoints/rule_cem_v1.json')]
     plan = {'information_contract': 'visible-v2-ignore-opponent-concealed-kong-identities',

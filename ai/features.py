@@ -4,10 +4,10 @@ either side see identical inputs."""
 from __future__ import annotations
 
 import numpy as np
-from maijong_sdk.features import N_CHANNELS, N_SCALARS, effective_tiles
-from maijong_sdk.features import encode as encode_observation
-from maijong_sdk.features import legal_mask as _legal_mask
-from maijong_sdk.types import observe
+from taiwan_mahjong_sdk.features import N_CHANNELS, N_SCALARS, effective_tiles
+from taiwan_mahjong_sdk.features import encode as encode_observation
+from taiwan_mahjong_sdk.features import legal_mask as _legal_mask
+from taiwan_mahjong_sdk.types import observe
 
 from engine.game import GameState, get_legal_actions
 

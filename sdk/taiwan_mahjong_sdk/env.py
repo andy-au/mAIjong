@@ -1,4 +1,4 @@
-"""Gymnasium environment for SDK users (pip install maijong-sdk[rl]).
+"""Gymnasium environment for SDK users (pip install taiwan-mahjong-sdk[rl]).
 
 Opponents are BaseAgents (default: GreedyAgent). Observations use the same encoder as
 the platform, so models trained here transfer directly.
@@ -15,10 +15,10 @@ from gymnasium import spaces
 
 from engine.actions import ActionType, decode_action
 from engine.game import Phase, acting_players, apply_action, get_legal_actions, new_game
-from maijong_sdk.agents import GreedyAgent
-from maijong_sdk.base_agent import BaseAgent
-from maijong_sdk.features import N_ACTIONS, N_SCALARS, encode, legal_mask
-from maijong_sdk.types import observe
+from taiwan_mahjong_sdk.agents import GreedyAgent
+from taiwan_mahjong_sdk.base_agent import BaseAgent
+from taiwan_mahjong_sdk.features import N_ACTIONS, N_SCALARS, encode, legal_mask
+from taiwan_mahjong_sdk.types import observe
 
 
 class MahjongEnv(gym.Env[dict[str, np.ndarray], int]):

@@ -1,7 +1,7 @@
 import time
 from pathlib import Path
 
-from maijong_sdk.cli import pack
+from taiwan_mahjong_sdk.cli import pack
 
 from tests.backend.conftest import auth, register
 
