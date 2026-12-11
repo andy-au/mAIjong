@@ -83,6 +83,15 @@ export default function UiGallery() {
           ))}
         </div>
       </Panel>
+      <Panel title="完整牌面預覽">
+        <div className="grid grid-cols-9 gap-2 max-sm:grid-cols-5">
+          {Array.from({ length: 42 }, (_, id) => (
+            <div key={id} className="flex justify-center">
+              <TileImage id={id} width={52} />
+            </div>
+          ))}
+        </div>
+      </Panel>
     </main>
   );
 }

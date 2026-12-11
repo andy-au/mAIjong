@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { Menu, X } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ActionBar, ReadyWaits } from "@/components/HUD/ActionBar";
@@ -10,9 +11,14 @@ import { CoachNote } from "@/components/HUD/CoachNote";
 import { ScenarioBanner, ScenarioFeedback } from "@/components/HUD/ScenarioPanel";
 import { HintPanel } from "@/components/HUD/HintPanel";
 import { ResultOverlay } from "@/components/HUD/ResultOverlay";
+import { PushToTalk } from "@/components/HUD/PushToTalk";
+import { VoiceBubble } from "@/components/HUD/VoiceBubble";
+import { ScoreHistory } from "@/components/HUD/ScoreHistory";
+import { RoomRules } from "@/components/HUD/RoomRules";
 import { SidePanel } from "@/components/HUD/SidePanel";
 import { HandList, TableAnnouncer, useTableKeys } from "@/components/HUD/TableAccess";
 import { TableFelt, TableHud, useTableLayout } from "@/components/Board/TableOverlay";
+import { DealAnimation } from "@/components/Board/DealAnimation";
 import { SoundToggle } from "@/components/Game/SoundToggle";
 import { GameButton } from "@/components/Game/GameButton";
 import { WaitingRoom } from "@/components/HUD/WaitingRoom";
@@ -40,6 +46,10 @@ export default function RoomPage() {
   const [ticket, setTicket] = useState<{ seat: number; token: string } | null | undefined>(undefined);
   const [name, setName] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [showRules, setShowRules] = useState(false);
+  const [showChat, setShowChat] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
+  const [showScores, setShowScores] = useState(false);
   /** the table an invite link points at, looked up before offering a seat */
   const [invite, setInvite] = useState<RoomInfo | "missing" | null>(null);
   const status = useGame((s) => s.status);
@@ -55,7 +65,7 @@ export default function RoomPage() {
   const seat = useGame((s) => s.seat);
   const error = useGame((s) => s.error);
   const t = useT();
-  const [tableRef, layout] = useTableLayout();
+  const [tableRef, layout] = useTableLayout(room?.config.hand_size ?? 16);
   useTableKeys();
 
   useEffect(() => {
@@ -86,7 +96,7 @@ export default function RoomPage() {
       return <MissingState title={t("牌局已經開始了。")} message={t("這一桌已經開打，無法再入座。")} linkLabel={t("回大廳")} />;
     }
     if (!invite.seats.some((x) => x === null)) {
-      return <MissingState title={t("這桌已經坐滿了。")} message={t("請朋友開一桌留空位給你，或回大廳快速配對。")} linkLabel={t("回大廳")} />;
+      return <MissingState title={t("這桌已經坐滿了。")} message={t("請朋友另開一桌並留空位給你。")} linkLabel={t("回大廳")} />;
     }
     return (
       <main className="mx-auto max-w-md px-5 py-16">
@@ -126,35 +136,39 @@ export default function RoomPage() {
 
   return (
     <main className="flex h-dvh flex-col">
-      <div role="dialog" aria-label={t("請橫向遊玩")} className="table-rotate fixed inset-0 z-50 flex-col items-center justify-center gap-5 bg-[#10162e] px-8 text-center">
-        <span aria-hidden="true" className="text-6xl">↻</span>
-        <h1 className="font-display text-3xl font-black">{t("請橫向遊玩")}</h1>
-        <p className="max-w-xs text-mist">{t("將手機轉成橫向，完整查看四家牌面與手牌。")}</p>
-        <Link href="/" className="mt-4 text-gold underline">{t("回大廳")}</Link>
-      </div>
-      <header className="flex items-center gap-3 border-b border-white/10 bg-black/25 px-3 py-2 text-sm whitespace-nowrap backdrop-blur sm:gap-4 sm:px-4">
-        <Link href="/" className="font-display text-xl font-black text-gold">{t("麥醬")}</Link>
-        <span className="text-mist"><span className="hidden sm:inline">{t("房間")} </span><span className="tabular text-ivory">{room.code}</span></span>
-        {view && (
-          <span className="text-mist">
-            {t("{wind}風圈・第 {n} 手", { wind: windName(view.round_wind), n: handNo ?? played })}
-            {view.dealer_streak > 0 && <span className="ml-1 text-gold">{t("連 {n}", { n: view.dealer_streak })}</span>}
-          </span>
-        )}
-        {STATUS_TEXT[status] && <span className="text-zhong">{t(STATUS_TEXT[status])}</span>}
-        <div className="ml-auto flex items-center gap-3"><SoundToggle /><LocaleToggle /></div>
-      </header>
       <div className="flex min-h-0 flex-1">
         <section ref={tableRef} className="relative min-w-0 flex-1 overflow-hidden">
           {layout && <TableFelt g={layout} />}
           <TableCanvas />
+          <DealAnimation g={layout} names={names} />
           {layout && view && (
-            <TableHud g={layout} view={view} names={names} timeLimit={room.config.time_limit} />
+            <TableHud g={layout} view={view} names={names}
+              roundNumber={((view.dealer - (room.match?.first_dealer ?? view.dealer) + 4) % 4) + 1}
+              timeLimit={room.config.time_limit} />
           )}
+          <h1 className="sr-only">雀龍 Powered by 麥缯</h1>
+          <div className="mahjong-top-controls absolute top-7 right-7 z-30 flex items-start gap-2 max-sm:top-4 max-sm:right-4">
+            <PushToTalk compact />
+            <button type="button" aria-label="牌桌選單" aria-expanded={showMenu} aria-controls="table-controls-menu"
+              onClick={() => setShowMenu((open) => !open)} className="table-top-button" style={{ width: 44, height: 44 }}>
+              {showMenu ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+            </button>
+            {showMenu && <div id="table-controls-menu" aria-label="牌桌選單"
+              className="absolute top-12 right-0 flex w-40 flex-col gap-1.5 rounded-xl border border-[#d4af37]/60 bg-[#10251e]/95 p-2 shadow-2xl">
+              <div className="flex items-center justify-between px-1 text-sm text-ivory"><span>音效</span><SoundToggle className="table-top-button" /></div>
+              <button onClick={() => { setShowRules(true); setShowMenu(false); }} className="table-top-button w-full justify-start px-3">規則</button>
+              <button onClick={() => { setShowChat((open) => !open); setShowMenu(false); }} className="table-top-button w-full justify-start px-3">紀錄／聊天</button>
+              <button onClick={() => { setShowScores(true); setShowMenu(false); }} className="table-top-button w-full justify-start px-3">{t("分數明細")}</button>
+              <Link href="/" aria-label={t("回大廳")} className="table-top-button w-full justify-start px-3">回大廳</Link>
+              <div className="flex items-center justify-between px-1 text-sm text-ivory"><span>語言</span><LocaleToggle /></div>
+            </div>}
+            <span className="sr-only">{t("房間")} {room.code} · {room.config.hand_size === 13 ? t("香港十三張") : t("台灣十六張")} · {view ? t("{wind}風圈・第 {n} 手", { wind: windName(view.round_wind), n: handNo ?? played }) : ""}</span>
+          </div>
+          {STATUS_TEXT[status] && <span className="absolute top-20 right-8 z-30 rounded bg-zhong/90 px-2 py-1 text-sm">{t(STATUS_TEXT[status])}</span>}
           <HandList />
           <TableAnnouncer />
           <div className="absolute right-4 left-4 z-10 flex items-end justify-between gap-3"
-            style={{ bottom: (layout?.handBlock ?? 98) + 22 }}>
+            style={{ bottom: layout?.handRows === 2 ? (layout?.handBlock ?? 98) + 22 : 12 }}>
             <ReadyWaits />
             <div className="table-actions ml-auto"><ActionBar /></div>
           </div>
@@ -169,15 +183,43 @@ export default function RoomPage() {
           {room.scenario && <ScenarioBanner info={room.scenario} />}
           {room.scenario && <ScenarioFeedback info={room.scenario} />}
           <ResultOverlay names={names} />
+          <VoiceBubble names={names} />
+          <SeatDrawNotice />
         </section>
-        <div className="hidden w-72 shrink-0 p-3 lg:block">
-          <SidePanel names={names} />
-        </div>
       </div>
+      {showChat && <div className="fixed right-2 bottom-2 z-30 flex h-[min(70vh,560px)] w-[min(340px,calc(100vw-16px))] flex-col rounded-xl border border-gold/40 bg-felt-deep shadow-2xl sm:right-4 sm:bottom-4">
+        <div className="flex justify-end border-b border-felt-line px-2 py-1"><button onClick={() => setShowChat(false)} aria-label="關閉聊天及紀錄" className="rounded px-2 py-0.5 text-mist hover:text-ivory">✕</button></div>
+        <div className="min-h-0 flex-1"><SidePanel names={names} /></div>
+      </div>}
+      {showRules && <RoomRules room={room} onClose={() => setShowRules(false)} />}
+      {showScores && <div role="dialog" aria-modal="true" aria-label={t("分數明細")}
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setShowScores(false)}>
+        <div className="panel w-full max-w-3xl p-5" onClick={(e) => e.stopPropagation()}>
+          <div className="mb-3 flex justify-end"><button onClick={() => setShowScores(false)} aria-label={t("關閉分數明細")}>✕</button></div>
+          <ScoreHistory room={room} names={names} />
+        </div>
+      </div>}
     </main>
   );
 }
 
 function Loading({ text = translate("載入中…") }: { text?: string }) {
   return <main className="flex h-dvh items-center justify-center text-mist">{text}</main>;
+}
+
+function SeatDrawNotice() {
+  const t = useT();
+  const draw = useGame((s) => s.seatDraw);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!draw) return;
+    const timer = setTimeout(() => setNow(Date.now()), 4200);
+    return () => clearTimeout(timer);
+  }, [draw]);
+  if (!draw || now - draw.at >= 4200) return null;
+  return <div className="pointer-events-none absolute left-1/2 top-32 z-30 -translate-x-1/2 rounded-xl border border-gold/70 bg-felt-deep/95 px-4 py-2 text-center text-sm text-gold shadow-xl">
+    <strong>{t("抓位完成")}</strong>
+    <span className="ml-2">{["東", "南", "西", "北"].map((wind, offset) =>
+      t("{wind}：{who}", { wind: t(wind), who: draw.names[(draw.dealer + offset) % 4] })).join(" · ")}</span>
+  </div>;
 }

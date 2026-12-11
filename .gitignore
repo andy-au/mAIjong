@@ -10,6 +10,7 @@
 docs/
 *.md
 !/README.md
+!/THIRTEEN_TILE_PROGRESS.md
 
 # Python
 __pycache__/

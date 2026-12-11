@@ -6,19 +6,23 @@ import { useState } from "react";
 import { PlayerBar } from "@/components/Account/PlayerBar";
 import { CoinIcon } from "@/components/Game/CoinCounter";
 import { GameButton } from "@/components/Game/GameButton";
+import { QueLongLogo } from "@/components/Game/QueLongLogo";
 import { Panel } from "@/components/Game/Panel";
 import { ProgressBar } from "@/components/Game/ProgressBar";
 import { TileImage } from "@/components/Hand/TileImage";
 import { ApiError, profileApi, rooms, saveTicket } from "@/lib/api";
+import { hkPointsForFaan } from "@/lib/hkScoring";
 import { translate, useT } from "@/lib/i18n";
 import { sfx } from "@/lib/sfx";
 import { useAccount } from "@/store/accountStore";
 import { GameIcon } from "@/components/Game/GameIcon";
-import { Award, Bot, Check, FlaskConical, Gift, GraduationCap, type LucideIcon, Palette, ScanSearch, Target, Trophy, Users, Zap } from "lucide-react";
+import { Award, Bot, Check, FlaskConical, Gift, GraduationCap, type LucideIcon, Palette, ScanSearch, Target, Users } from "lucide-react";
 
 // a real 平胡 hand: 123萬 456萬 789筒 234條 678條 + 55筒
 const SAMPLE_HAND = [0, 1, 2, 3, 4, 5, 24, 25, 26, 10, 11, 12, 14, 15, 16, 22, 22];
+const SAMPLE_HAND_13 = [0, 1, 2, 3, 4, 5, 24, 25, 26, 9, 10, 11, 22, 22];
 const FLOATING = [31, 27, 22, 9, 33, 4];
+const SHOW_EXTRA_FEATURES = false;
 const LEVELS = [
   { v: 1, label: "初學" },
   { v: 2, label: "入門" },
@@ -34,9 +38,43 @@ export default function Lobby() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const [joinName, setJoinName] = useState("");
+  const [hostName, setHostName] = useState("");
   const [timeLimit, setTimeLimit] = useState<number | null>(30);
   const [rounds, setRounds] = useState(1);
+  const [handSize, setHandSize] = useState<13 | 16>(16);
+  const [basePoints, setBasePoints] = useState(100);
+  const [taiPoints, setTaiPoints] = useState(50);
+  const [migiRounds, setMigiRounds] = useState<0 | 1 | 2>(0);
+  const [ligu, setLigu] = useState(false);
+  const [hkMinFaan, setHkMinFaan] = useState(3);
+  const [hkMaxFaan, setHkMaxFaan] = useState(10);
+  const [hkScoring, setHkScoring] = useState<"half" | "full" | "custom">("half");
+  const [hkMinPoints, setHkMinPoints] = useState(8);
+  const [hkCustomPoints, setHkCustomPoints] = useState<number[]>(
+    [2, 4, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384]);
+  const [hkFlowers, setHkFlowers] = useState(true);
+  const [hkClosedFaan, setHkClosedFaan] = useState(true);
   const [seats, setSeats] = useState<(number | null)[]>([null, 3, 3, 3]);
+  const hkConfig = {
+    hk_min_faan: hkMinFaan, hk_max_faan: hkMaxFaan,
+    hk_scoring: hkScoring, hk_min_points: hkMinPoints,
+    hk_custom_points: hkScoring === "custom" ? hkCustomPoints : [],
+    hk_flowers: hkFlowers, hk_closed_faan: hkClosedFaan,
+  };
+  const hkValid = Number.isInteger(hkMinFaan) && Number.isInteger(hkMaxFaan)
+    && hkMinFaan >= 1 && hkMaxFaan <= 13 && hkMaxFaan >= hkMinFaan
+    && Number.isInteger(hkMinPoints) && hkMinPoints >= 1 && hkMinPoints <= 1000000
+    && (hkScoring !== "custom" || hkCustomPoints.every((n) =>
+      Number.isInteger(n) && n >= 1 && n <= 1000000));
+  const taiConfig = {
+    base_points: basePoints, tai_points: taiPoints,
+    migi_rounds: migiRounds, ligu,
+  };
+  const taiValid = Number.isInteger(basePoints) && Number.isInteger(taiPoints)
+    && basePoints >= 0 && taiPoints >= 0
+    && basePoints <= 1000000 && taiPoints <= 1000000;
+  const hkPoints = (faan: number) => hkPointsForFaan(faan, hkConfig);
 
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(label);
@@ -50,17 +88,15 @@ export default function Lobby() {
     }
   }
 
-  const quick = () =>
-    run("quick", async () => {
-      const j = await rooms.quick();
-      saveTicket(j.room.room_id, j);
-      router.push(`/room/${j.room.room_id}`);
-    });
-
   const create = () =>
     run("create", async () => {
-      const r = await rooms.create("PRIVATE", { time_limit: timeLimit, rounds, bot_levels: seats });
-      const j = await rooms.join(r.room_id, undefined, 0);
+      const r = await rooms.create("PRIVATE", {
+        hand_size: handSize,
+        time_limit: timeLimit, rounds, bot_levels: seats,
+        ...(handSize === 16 ? taiConfig : {}),
+        ...(handSize === 13 ? hkConfig : {}),
+      });
+      const j = await rooms.join(r.room_id, hostName.trim() || undefined, 0);
       saveTicket(r.room_id, j);
       router.push(`/room/${r.room_id}`);
     });
@@ -68,7 +104,7 @@ export default function Lobby() {
   const joinByCode = () =>
     run("code", async () => {
       const room = await rooms.get(code.trim().toUpperCase());
-      const j = await rooms.join(room.room_id);
+      const j = await rooms.join(room.room_id, joinName.trim() || undefined);
       saveTicket(room.room_id, j);
       router.push(`/room/${room.room_id}`);
     });
@@ -76,26 +112,31 @@ export default function Lobby() {
   return (
     <main className="mx-auto max-w-7xl px-4 pt-4 pb-12 sm:px-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/" className="font-display text-2xl font-black tracking-wide">
-          <span className="bg-gradient-to-r from-gold to-amber bg-clip-text text-transparent">{t("麥醬")}</span>
-          <span className="ml-1 text-sm font-bold text-mist">mAIjong</span>
-        </Link>
+        <Link href="/" aria-label="雀龍 Powered by 麥醬"><QueLongLogo size="nav" /></Link>
         <PlayerBar />
       </header>
 
       <section className="relative mt-8 grid items-center gap-8 lg:grid-cols-[1.2fr_1fr]">
         <div className="min-w-0 animate-rise">
-          <h1 className="font-display text-6xl leading-none font-black sm:text-8xl">
-            <span className="bg-gradient-to-b from-white to-ivory-dim bg-clip-text text-transparent drop-shadow-[0_6px_0_rgb(0_0_0_/_0.25)]">
-              {t("麥醬")}
-            </span>
-          </h1>
+          <h1 aria-label="雀龍"><QueLongLogo /></h1>
           <p className="mt-4 max-w-lg text-lg text-ivory-dim">
-            {t("台灣十六張麻將。和 AI 對手同桌練功，或開一桌邀朋友來打。")}
+            {t("選擇十三張香港麻雀或十六張台灣麻將，和 AI 練功或邀朋友同桌。")}
           </p>
+          <fieldset className="mt-5 flex flex-wrap gap-2" aria-label={t("選擇玩法")}>
+            <legend className="sr-only">{t("選擇玩法")}</legend>
+            {([13, 16] as const).map((size) => (
+              <button key={size} type="button" aria-pressed={handSize === size}
+                onClick={() => setHandSize(size)}
+                className={`rounded-xl border px-4 py-2 text-sm font-black transition ${handSize === size
+                  ? "border-gold bg-gold text-ink shadow-[0_3px_0_#b87916]"
+                  : "border-white/20 bg-white/5 text-ivory hover:bg-white/10"}`}>
+                {size === 13 ? t("香港十三張") : t("台灣十六張")}
+              </button>
+            ))}
+          </fieldset>
           <div className="mt-6 flex max-w-full gap-[2px] overflow-x-auto pb-2" aria-label={t("平胡牌型範例")}>
-            {SAMPLE_HAND.map((tile, i) => (
-              <TileImage key={i} id={tile} width={34} className={`shrink-0 ${i === 16 ? "ml-2 -translate-y-2" : ""}`} />
+            {(handSize === 13 ? SAMPLE_HAND_13 : SAMPLE_HAND).map((tile, i) => (
+              <TileImage key={i} id={tile} width={34} className={`shrink-0 ${i === (handSize === 13 ? 13 : 16) ? "ml-2 -translate-y-2" : ""}`} />
             ))}
           </div>
         </div>
@@ -117,32 +158,142 @@ export default function Lobby() {
         </p>
       )}
 
-      <section className="mt-8 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_340px]">
-        <ModeCard tone="amber" icon={Zap} className="lg:row-span-2">
-          <h2 className="font-display text-3xl font-black">{t("快速配對")}</h2>
-          <p className="mt-2 text-white/85">{t("和正在等待的玩家湊一桌；30 秒內沒湊滿就由 AI 補位。")}</p>
-          <div className="relative my-6 flex min-h-28 flex-1 scale-75 items-center justify-center sm:scale-100" aria-hidden="true">
-            {[27, 31, 0, 32, 28].map((tile, i) => (
-              <span key={i} className="absolute transition-transform"
-                style={{ transform: `translateX(${(i - 2) * 46}px) translateY(${Math.abs(i - 2) * 10}px) rotate(${(i - 2) * 9}deg)` }}>
-                <TileImage id={tile} width={64} />
-              </span>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-2 text-sm font-bold">
-            {[t("1 秒湊桌"), t("AI 30 秒補位"), t("可得經驗值與金幣")].map((tag) => (
-              <span key={tag} className="rounded-full bg-black/20 px-3 py-1">{tag}</span>
-            ))}
-          </div>
-          <div className="mt-auto pt-6">
-            <GameButton size="xl" className="w-full" onClick={quick} disabled={busy !== null}>
-              {busy === "quick" ? t("配對中…") : t("開始配對")}
-            </GameButton>
-          </div>
-        </ModeCard>
+      <Panel className="mt-6 border border-gold/40 bg-gold/10 sm:flex sm:items-center sm:gap-6">
+        <div className="min-w-0 sm:flex-1">
+          <h2 className="font-display text-xl font-black">{t("用房間碼加入")}</h2>
+          <p className="mt-1 text-sm text-ivory-dim">{t("輸入朋友分享的六碼房間碼。")}</p>
+          <label className="mt-3 flex max-w-md flex-col gap-1 text-sm text-ivory-dim">
+            {t("加入時名字")}
+            <input value={joinName} maxLength={20} onChange={(e) => setJoinName(e.target.value)}
+              placeholder={t("輸入暱稱（選填）")} className={select} />
+          </label>
+        </div>
+        <form className="mt-3 flex min-w-0 gap-2 sm:mt-0 sm:w-80 lg:w-96" onSubmit={(e) => {
+          e.preventDefault();
+          if (code.trim().length === 6) joinByCode();
+        }}>
+          <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 6))} placeholder="XK49AB"
+            aria-label={t("六碼房間碼")}
+            className="tabular w-full min-w-0 rounded-xl border border-white/10 bg-felt-deep px-3 py-2 text-lg tracking-[0.2em] uppercase" />
+          <GameButton type="submit" variant="ghost" className="shrink-0 whitespace-nowrap"
+            disabled={busy !== null || code.trim().length !== 6}>
+            {t("加入")}
+          </GameButton>
+        </form>
+      </Panel>
 
-        <ModeCard tone="blue" icon={Users} className="lg:row-span-2">
+      {handSize === 13 && <fieldset className="mt-8 rounded-2xl border border-gold/40 bg-black/20 p-4 sm:p-5">
+        <legend className="px-2 font-display text-xl font-black text-gold">{t("港牌設定")}</legend>
+        <p className="mb-4 text-sm text-ivory-dim">{t("以下設定會用於新開的十三張房間。")}</p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="flex flex-col gap-1 text-sm text-white/80">
+            {t("起糊番數")}
+            <select value={hkMinFaan} onChange={(e) => {
+              const next = Number(e.target.value);
+              setHkMinFaan(next);
+              setHkMaxFaan(Math.max(next, hkMaxFaan));
+            }} className={select}>
+              {Array.from({ length: 13 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{t("{n} 番", { n })}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm text-white/80">
+            {t("最高番數")}
+            <select value={hkMaxFaan} onChange={(e) => {
+              const next = Number(e.target.value);
+              setHkMaxFaan(next);
+              setHkMinFaan(Math.min(next, hkMinFaan));
+            }} className={select}>
+              {Array.from({ length: 13 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{t("{n} 番", { n })}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm text-white/80">
+            {t("計分方法")}
+            <select value={hkScoring} onChange={(e) => setHkScoring(e.target.value as "half" | "full" | "custom")} className={select}>
+              <option value="half">{t("半辣")}</option>
+              <option value="full">{t("全辣")}</option>
+              <option value="custom">{t("自訂逐番分數")}</option>
+            </select>
+          </label>
+          {hkScoring !== "custom" && <label className="flex flex-col gap-1 text-sm text-white/80">
+            {t("起糊番數分數（每家）")}
+            <input type="number" min={1} max={1000000} step={1} value={hkMinPoints}
+              onChange={(e) => setHkMinPoints(Number(e.target.value))} className={select} />
+          </label>}
+          <RuleSwitch label={t("花牌")} checked={hkFlowers} onChange={setHkFlowers} />
+          <RuleSwitch label={t("門前清計一番")} checked={hkClosedFaan} onChange={setHkClosedFaan} />
+        </div>
+        {hkScoring === "custom" && <div className="mt-4">
+          <p className="mb-2 text-sm font-bold text-ivory">{t("逐番分數（每家）")}</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+            {Array.from({ length: hkMaxFaan - hkMinFaan + 1 }, (_, i) => i + hkMinFaan).map((faan) => (
+              <label key={faan} className="flex flex-col gap-1 text-xs text-white/80">
+                {t("{n} 番", { n: faan })}
+                <input type="number" min={1} max={1000000} step={1} value={hkCustomPoints[faan - 1]}
+                  onChange={(e) => setHkCustomPoints(hkCustomPoints.map((v, i) => i === faan - 1 ? Number(e.target.value) : v))}
+                  className={select} />
+              </label>
+            ))}
+          </div>
+        </div>}
+        {hkValid && <div className="mt-4 max-h-64 overflow-auto rounded-xl border border-white/10 bg-black/20">
+          <table className="w-full min-w-[460px] text-left text-xs sm:text-sm">
+            <caption className="px-3 pt-3 text-left font-bold text-ivory">{t("分數明細")}</caption>
+            <thead className="sticky top-0 bg-felt-deep text-mist">
+              <tr><th className="px-3 py-2">{t("番數")}</th><th>{t("放槍者付")}</th><th>{t("自摸每家付")}</th><th>{t("自摸合計")}</th></tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: hkMaxFaan - hkMinFaan + 1 }, (_, i) => i + hkMinFaan).map((faan) => (
+                <tr key={faan} className="border-t border-white/10">
+                  <th className="px-3 py-1.5">{t("{n} 番", { n: faan })}</th>
+                  <td>{hkPoints(faan) * 2}</td><td>{hkPoints(faan)}</td><td>{hkPoints(faan) * 3}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>}
+        <p className="mt-3 text-xs text-mist">{t("關花時使用 136 張牌。")}</p>
+      </fieldset>}
+
+      {handSize === 16 && <fieldset className="mt-8 rounded-2xl border border-gold/40 bg-black/20 p-4 sm:p-5">
+        <legend className="px-2 font-display text-xl font-black text-gold">{t("台牌設定")}</legend>
+        <p className="mb-4 text-sm text-ivory-dim">{t("以下設定會用於新開的十六張房間。")}</p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="flex flex-col gap-1 text-sm text-white/80">
+            {t("底分")}
+            <input type="number" min={0} max={1000000} step={10} value={basePoints}
+              onChange={(e) => setBasePoints(Number(e.target.value))} className={select} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm text-white/80">
+            {t("每台分數")}
+            <input type="number" min={0} max={1000000} step={10} value={taiPoints}
+              onChange={(e) => setTaiPoints(Number(e.target.value))} className={select} />
+          </label>
+          <RuleSwitch label={t("MIGI 玩法")} checked={migiRounds > 0}
+            onChange={(checked) => setMigiRounds(checked ? 1 : 0)} />
+          <RuleSwitch label={t("嚦咕嚦咕")} checked={ligu} onChange={setLigu} />
+          {migiRounds > 0 && <label className="flex flex-col gap-1 text-sm text-white/80">
+            {t("MIGI 適用圈數")}
+            <select value={migiRounds} onChange={(e) => setMigiRounds(Number(e.target.value) as 1 | 2)} className={select}>
+              <option value={1}>{t("頭圈")}</option>
+              <option value={2}>{t("頭二圈")}</option>
+            </select>
+          </label>}
+        </div>
+        <p className="mt-3 text-xs text-mist">{t("每家付款＝底分＋台數×每台分數")}</p>
+        <p className="mt-1 text-xs text-mist">{t("MIGI：指定圈內、無吃碰槓時宣告聽牌，8 台。嚦咕：七對加一刻，8 台。")}</p>
+      </fieldset>}
+
+      <section className={`mt-5 grid gap-5 ${SHOW_EXTRA_FEATURES
+        ? "lg:grid-cols-[minmax(0,1fr)_340px]"
+        : ""}`}>
+        <ModeCard tone="blue" icon={Users}>
           <h2 className="font-display text-3xl font-black">{t("開一桌")}</h2>
+          <p className="mt-1 text-sm font-bold text-white/85">{handSize === 13 ? t("香港十三張・{min} 番起糊", { min: hkMinFaan }) : t("台灣十六張・台數制")}</p>
+          <label className="mt-4 flex flex-col gap-1 text-sm text-white/80">
+            {t("開桌者名字")}
+            <input value={hostName} maxLength={20} onChange={(e) => setHostName(e.target.value)}
+              placeholder={t("輸入暱稱（選填）")} className={select} />
+          </label>
           <fieldset className="mt-4">
             <legend className="text-sm text-white/80">{t("座位")}</legend>
             <div className="mt-2 grid grid-cols-2 gap-2">
@@ -184,40 +335,26 @@ export default function Lobby() {
             </label>
           </div>
           <div className="mt-auto pt-6">
-            <GameButton variant="blue" size="lg" className="w-full" onClick={create} disabled={busy !== null}>
+            <GameButton variant="blue" size="lg" className="w-full" onClick={create}
+              disabled={busy !== null || (handSize === 13 && !hkValid) || (handSize === 16 && !taiValid)}>
               {busy === "create" ? t("開桌中…") : t("開桌")}
             </GameButton>
           </div>
         </ModeCard>
 
-        <div className="flex flex-col gap-5 lg:row-span-2">
+        {SHOW_EXTRA_FEATURES && <div className="flex flex-col gap-5 lg:row-span-2">
           <DailyBonus />
           <Missions />
-        </div>
+        </div>}
       </section>
 
-      <section className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-        <SmallCard href="/practice" tone="green" icon={Target} title={t("單人練習")} desc={t("情境、速度、防守三種練習")} />
-        <SmallCard href="/tutor" tone="pink" icon={GraduationCap} title={t("AI 教練")} desc={t("第一次玩？從 AI 教練開始")} />
-        <SmallCard href="/inspect" tone="blue" icon={ScanSearch} title={t("手牌檢查")} desc={t("查向聽數、聽牌與台數")} />
-        <SmallCard href="/leaderboard" tone="violet" icon={Trophy} title={t("排位賽")} desc={t("挑戰段位、登上排行榜")}
-          className="col-span-2 sm:col-span-1" />
-        <Panel className="col-span-2 flex flex-col justify-between sm:col-span-1">
-          <h2 className="font-display text-xl font-black">{t("用房間碼加入")}</h2>
-          <form className="mt-3 flex gap-2" onSubmit={(e) => {
-            e.preventDefault();
-            if (code.trim().length === 6) joinByCode();
-          }}>
-            <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 6))} placeholder="XK49AB"
-              aria-label={t("六碼房間碼")}
-              className="tabular w-full min-w-0 rounded-xl border border-white/10 bg-felt-deep px-3 py-2 text-lg tracking-[0.2em] uppercase" />
-            <GameButton type="submit" variant="ghost" className="shrink-0 whitespace-nowrap"
-              disabled={busy !== null || code.trim().length !== 6}>
-              {t("加入")}
-            </GameButton>
-          </form>
-        </Panel>
-      </section>
+      {SHOW_EXTRA_FEATURES && <section className="mt-5 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
+        {SHOW_EXTRA_FEATURES && <>
+          <SmallCard href="/practice" tone="green" icon={Target} title={t("單人練習")} desc={t("情境、速度、防守三種練習")} />
+          <SmallCard href="/tutor" tone="pink" icon={GraduationCap} title={t("AI 教練")} desc={t("第一次玩？從 AI 教練開始")} />
+          <SmallCard href="/inspect" tone="blue" icon={ScanSearch} title={t("手牌檢查")} desc={t("查向聽數、聽牌與台數")} />
+        </>}
+      </section>}
 
       <nav className="mt-8 flex flex-wrap justify-center gap-3 text-sm" aria-label={t("更多")}>
         {([
@@ -241,12 +378,36 @@ export default function Lobby() {
         </a>
         <span aria-hidden="true">·</span>
         <a href={REPO} target="_blank" rel="noopener noreferrer" className="underline hover:text-ivory">GitHub</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://commons.wikimedia.org/wiki/File:Mahjong_eg_Macau.jpg" target="_blank"
+          rel="noopener noreferrer" className="underline hover:text-ivory">
+          Tile photo: Cangjie6 (CC BY-SA 4.0)
+        </a>
       </footer>
     </main>
   );
 }
 
 const REPO = "https://github.com/ShiYu0318/mAIjong";
+
+function RuleSwitch({ label, checked, onChange }: {
+  label: string; checked: boolean; onChange: (checked: boolean) => void;
+}) {
+  const t = useT();
+  return (
+    <label className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-felt-deep px-3 py-2 text-sm text-ivory">
+      <span className="font-bold">{label}</span>
+      <span className="flex items-center gap-2">
+        <span className="text-xs text-mist">{t(checked ? "開啟" : "關閉")}</span>
+        <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)}
+          aria-label={label} className="peer sr-only" />
+        <span aria-hidden="true" className={`relative h-7 w-12 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-gold ${checked ? "bg-jade" : "bg-white/25"}`}>
+          <span className={`absolute top-1 left-1 size-5 rounded-full bg-ivory shadow transition-transform ${checked ? "translate-x-5" : ""}`} />
+        </span>
+      </span>
+    </label>
+  );
+}
 
 const TONES = {
   amber: "from-[#d14200] via-[#d8301f] to-[#e31f4a]",

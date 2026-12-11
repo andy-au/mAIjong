@@ -167,7 +167,7 @@ function DefensePanel() {
   };
   return (
     <Panel>
-      <p className="text-mist">{t("對手已宣告聽牌，你要撐過 5 次出牌不放槍。宣告後他打出、或別人打出他沒胡的牌就是安全牌。")}</p>
+      <p className="text-mist">{t("對手已喊 MIGI，你要撐過 5 次出牌不放槍。喊牌後他打出、或別人打出他沒胡的牌就是安全牌。")}</p>
       <GameButton variant="pink" className="mt-4" onClick={start} disabled={busy}>{st ? t("下一題") : t("開始")}</GameButton>
       {error && <p role="alert" className="mt-3 text-zhong">{error}</p>}
       {st && (

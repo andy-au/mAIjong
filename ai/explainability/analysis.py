@@ -12,6 +12,7 @@ from engine import tiles
 from engine.actions import ActionType
 from engine.game import GameState, Phase, acting_players, apply_action, get_legal_actions, new_game
 from engine.hand import Meld, meld_counts
+from engine.score import ScoringRules
 from engine.shanten import discard_table, shanten, uke_ire
 
 
@@ -79,9 +80,9 @@ class QuizPosition:
     state: GameState
 
 
-def _replay_to(seed: int, step: int) -> GameState:
+def _replay_to(seed: int, step: int, rules: ScoringRules | None = None) -> GameState:
     agents = [RuleAgent(0.0, seed * 4 + i) for i in range(4)]
-    s = new_game(seed=seed)
+    s = new_game(seed=seed, rules=rules)
     for _ in range(step):
         p = acting_players(s)[0]
         s, _ = apply_action(s, p, agents[p].act(s, p, get_legal_actions(s, p)))

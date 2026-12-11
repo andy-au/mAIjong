@@ -128,7 +128,7 @@ def test_guest_profile_bonus_shop_and_upgrade(client):
         "username": "x2", "email": "x2@example.com", "password": "secret1"}).status_code == 409
 
 
-def test_playing_a_match_grants_progress(client):
+def test_private_match_uses_table_scores_without_account_rewards(client):
     token = client.post("/api/v1/auth/guest").json()["token"]
     room = create(client, [None, 3, 3, 3], token)
     j = client.post(f"/api/v1/rooms/{room['room_id']}/join", json={}, headers=auth(token)).json()
@@ -137,7 +137,6 @@ def test_playing_a_match_grants_progress(client):
         assert ws.receive_json()["type"] == "JOINED"
         client.post(f"/api/v1/rooms/{room['room_id']}/start", headers=auth(token))
         play_until_game_end(ws, j["seat"], seen)
-    assert "PROGRESS" in seen
+    assert "PROGRESS" not in seen
     prof = client.get("/api/v1/profile/me", headers=auth(token)).json()
-    assert prof["stats"]["hands"] >= 4 and prof["stats"]["matches"] == 1
-    assert prof["coins"] >= 40 and (prof["level"] > 1 or prof["xp"] > 0)
+    assert prof["coins"] == 0 and prof["xp"] == 0

@@ -7,7 +7,7 @@ import { tileNameEn, tileNameZh } from "./tiles";
 const TITLES: Record<string, string> = {
   "一向聽：打哪張進張最多": "One away: which discard keeps the most draws",
   "聽牌選擇：聽哪裡比較好": "Getting ready: which wait is best",
-  "防守：對手已宣告聽牌": "Defence: an opponent declared ready",
+  "防守：對手喊 MIGI": "Defence: an opponent called MIGI",
   "吃碰判斷：要不要叫牌": "Calls: take it or not",
   "早巡整理：先丟哪張": "Early hand: what to throw first",
 };
@@ -32,8 +32,8 @@ export function scenarioDescriptionEn(text: string): string {
   m = text.match(/^對手打出 (\S+)，你可以(吃|碰)。要叫嗎？$/);
   if (m) return `An opponent discarded ${tileEn(m[1])} and you can ${m[2] === "吃" ? "chow" : "pung"}. Call it?`;
   if (text.startsWith("剛開局")) return "The hand just started and your tiles are scattered. Which discard costs least?";
-  if (text.startsWith("有對手已經宣告聽牌")) {
-    return "An opponent has declared ready and you're still some way off. What can you discard without dealing in?";
+  if (text.startsWith("有對手已喊 MIGI")) {
+    return "An opponent has called MIGI and you're still some way off. What can you discard without dealing in?";
   }
   return text;
 }

@@ -27,3 +27,9 @@ def test_the_baseline_itself_scores_exactly_zero():
     diff = evaluate([RuleParams(), LEVEL5_PARAMS], "rule", ["rule"], list(range(30_000, 30_008)), 2)
     assert diff[0] == 0.0  # same agent, same deals, same seats
     assert diff.shape == (2,)
+
+
+def test_hong_kong_training_uses_thirteen_tile_deals():
+    diff = evaluate([RuleParams()], "rule", ["rule"],
+                    list(range(31_000, 31_004)), 2, hand_size=13)
+    assert diff.tolist() == [0.0]

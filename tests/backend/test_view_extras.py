@@ -5,8 +5,37 @@ from __future__ import annotations
 from ai.agents import RuleAgent
 from backend.ws.view import discard_flags, discard_waits, draw_summary, masked_state, ready_waits
 from engine import tiles
+from engine.actions import Action, ActionType
 from engine.game import Phase, acting_players, apply_action, get_legal_actions, new_game
+from engine.score import ScoringRules
 from engine.shanten import shanten
+from engine.wall import opening_roll
+
+
+def test_opening_roll_and_remaining_wall_match_the_game() -> None:
+    for rules, total in ((ScoringRules(), 144),
+                         (ScoringRules(hand_size=13, hk_flowers=True), 144),
+                         (ScoringRules(hand_size=13, hk_flowers=False), 136)):
+        game = new_game(seed=41, dealer=2, rules=rules)
+        view = masked_state(game, 0)
+        dice, break_seat, break_stack = opening_roll(41, 2, total)
+        assert view["dice"] == list(dice) and len(dice) == 3
+        assert view["break_seat"] == break_seat
+        assert view["break_stack"] == break_stack
+        assert view["wall_total"] == total
+        assert view["wall_remaining"] == len(game.wall)
+        assert break_stack == 8
+        per_side = total // 8
+        used_stacks = (total - len(game.wall)) // 2
+        opening = break_seat * per_side + break_stack
+        assert sum((seat * per_side + index - opening + per_side * 4) % (per_side * 4)
+                   >= used_stacks for index in range(per_side) for seat in [break_seat]) == 8
+        assert opening_roll(41, 2, total) == (dice, break_seat, break_stack)
+
+    initial = len(new_game(seed=9).wall)
+    assert any(len(state.wall) < initial
+               and masked_state(state, 0)["wall_remaining"] == len(state.wall)
+               for state in play(9, 30))
 
 
 def play(seed: int, steps: int = 400):
@@ -77,6 +106,20 @@ def test_ready_waits_only_in_own_view_and_complete_the_hand():
             assert all("waits" not in pl for pl in view["players"][1:])
     assert ready > 0
     assert all("waits" not in pl for pl in masked_state(new_game(seed=3), None)["players"])
+
+
+def test_ligu_migi_shows_its_actual_wait() -> None:
+    game = new_game(seed=3, rules=ScoringRules(migi_rounds=1, ligu=True))
+    game.hands[0] = sorted(tiles.parse("11m 22m 33m 44p 55p 66s 東東 中中 9s"))
+    game.turn = 0
+    game.dealer = 0
+    game.n_discards = [0] * 4
+    discard = tiles.parse("9s")[0]
+    wait = tiles.parse("中")[0]
+    assert wait in [tile for tile, _ in discard_waits(game, 0)[str(discard)]]
+    game, _ = apply_action(game, 0, Action(ActionType.TING, discard))
+    assert game.migi[0]
+    assert wait in [tile for tile, _ in ready_waits(game, 0)]
 
 
 def test_draw_summary_marks_ready_hands():

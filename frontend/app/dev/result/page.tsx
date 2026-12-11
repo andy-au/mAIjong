@@ -23,7 +23,8 @@ export default function ResultPreview() {
   useEffect(() => {
     const draw = new URLSearchParams(window.location.search).has("draw");
     useGame.setState({
-      seat: 0, gameEnd: null, nextHandAt: Date.now() + 8000,
+      seat: 0, gameEnd: null, nextHandAt: Date.now() + 15000,
+      resultRequired: [0], resultConfirmed: [],
       ...(draw
         ? { win: null, drawn: true, drawInfo: { tenpai: [true, false, true, false], declared: [true, false, false, false] } }
         : { win: WIN, drawn: false, drawInfo: null }),

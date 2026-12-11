@@ -54,12 +54,19 @@ export interface HandResult {
 
 export interface GameView {
   game_id: string;
+  hand_size?: 13 | 16;
   phase: "DISCARD" | "RESPONSE" | "ROB_KONG" | "ENDED";
   turn: number;
   dealer: number;
   dealer_streak: number;
   round_wind: number;
   drawable: number;
+  /** Physical wall, including the reserve; optional for older replay frames. */
+  wall_total?: number;
+  wall_remaining?: number;
+  dice?: [number, number, number];
+  break_seat?: number;
+  break_stack?: number;
   last_discard: [number, number] | null;
   last_draw: number | null;
   acting: number[];
@@ -84,29 +91,55 @@ export interface RoomInfo {
   type: string;
   status: "WAITING" | "IN_GAME" | "ROUND_END" | "GAME_END";
   host_id: string | null;
+  host_seat?: number | null;
   seats: (SeatInfo | null)[];
   /** the practice question, for scenario rooms */
   scenario?: ScenarioInfo | null;
   /** seconds until bots fill a waiting quick match; null otherwise */
   fill_in?: number | null;
   config: {
+    hand_size: 13 | 16;
+    hk_min_faan: number;
+    hk_max_faan: number;
+    hk_scoring: "half" | "full" | "custom";
+    hk_min_points: number;
+    hk_custom_points: number[];
+    hk_flowers: boolean;
+    hk_closed_faan: boolean;
     time_limit: number | null;
     rounds: number;
     base_points: number;
     tai_points: number;
+    migi_rounds: number;
+    ligu: boolean;
     tai_cap: number | null;
     /** rules profile (the tai table) the room plays with */
     profile?: string;
     bot_levels: (number | null)[];
   };
   match: {
+    first_dealer?: number;
     dealer: number;
     dealer_streak: number;
     round_wind: number;
     hands_played: number;
     scores: number[];
     finished: boolean;
+    history?: ScoreHand[];
   } | null;
+}
+
+export interface ScoreHand {
+  hand: number;
+  round_wind: number;
+  dealer: number;
+  kind: "HU" | "DRAW";
+  winner: number | null;
+  payments: number[];
+  before: number[];
+  after: number[];
+  names: string[];
+  game_id: string;
 }
 
 export interface ServerMessage {

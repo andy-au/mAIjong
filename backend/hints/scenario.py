@@ -18,7 +18,7 @@ from engine.tiles import name as tile_name
 _CALL_WORDS = {
     ActionType.PON: "碰", ActionType.KONG: "槓", ActionType.HU: "胡", ActionType.PASS: "過",
     ActionType.CHI_LOW: "吃", ActionType.CHI_MID: "吃", ActionType.CHI_HIGH: "吃",
-    ActionType.DISCARD: "打出", ActionType.TING: "打出並宣告聽牌",
+    ActionType.DISCARD: "打出", ActionType.TING: "打出並喊 MIGI",
 }
 
 

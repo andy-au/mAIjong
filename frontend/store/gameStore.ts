@@ -9,6 +9,8 @@ export interface ChatLine {
   seat: number;
   message: string;
   at: number;
+  audio?: string;
+  mime?: string;
 }
 
 export interface HintCandidate {
@@ -66,15 +68,24 @@ interface GameState {
   deadline: number | null;
   waits: Waits;
   effects: TableEffect[];
+  dealAnimation: { dice: [number, number, number]; breakSeat: number; breakStack: number; at: number } | null;
+  dealStep: number;
   selected: number | null;
   log: string[];
   chat: ChatLine[];
+  seatDraw: { names: string[]; dealer: number; at: number } | null;
+  voicePlayingSeat: number | null;
   win: WinPayload | null;
   drawn: boolean;
   /** ROUND_DRAW details: who was ready and who had declared */
   drawInfo: { tenpai: boolean[]; declared: boolean[] } | null;
   /** epoch ms when the next hand starts (NEXT_HAND_IN), for the result countdown */
   nextHandAt: number | null;
+  resultRequired: number[];
+  resultConfirmed: number[];
+  resultFinal: boolean;
+  renewalOpen: boolean;
+  hostSeat: number | null;
   gameEnd: GameEnd | null;
   hint: Hint | null;
   coach: CoachNoteData | null;
@@ -92,9 +103,15 @@ interface GameState {
   act: (a: Action) => void;
   select: (tile: number | null) => void;
   sendChat: (text: string) => void;
+  sendVoice: (data: string, mime: string, duration_ms: number) => void;
+  setVoicePlayingSeat: (seat: number | null) => void;
+  setDealStep: (step: number) => void;
+  finishDeal: () => void;
   requestHint: () => void;
   closeHint: () => void;
   dismissResult: () => void;
+  confirmResult: () => void;
+  rematch: () => void;
   reset: () => void;
 }
 
@@ -107,7 +124,7 @@ function eventLine(ev: Record<string, unknown>, names: string[]): string | null 
   const tile = t === null || t === undefined ? "" : tileName(t);
   switch (ev.type) {
     case "DISCARD": return translate("{who} 打出 {tile}", { who, tile });
-    case "TING": return translate("{who} 打出 {tile} 並宣告聽牌", { who, tile });
+    case "TING": return translate("{who} 打出 {tile} 並喊 MIGI", { who, tile });
     case "PON": return translate("{who} 碰 {tile}", { who, tile });
     case "CHI": return translate("{who} 吃 {tile}", { who, tile });
     case "KONG": return ev.kind === "AN_KONG" ? translate("{who} 暗槓", { who }) : translate("{who} 槓 {tile}", { who, tile });
@@ -144,13 +161,22 @@ const initial = {
   deadline: null,
   waits: {},
   effects: [],
+  dealAnimation: null,
+  dealStep: 0,
   selected: null,
   log: [],
   chat: [],
+  seatDraw: null,
+  voicePlayingSeat: null,
   win: null,
   drawn: false,
   drawInfo: null,
   nextHandAt: null,
+  resultRequired: [],
+  resultConfirmed: [],
+  resultFinal: false,
+  renewalOpen: false,
+  hostSeat: null,
   gameEnd: null,
   hint: null,
   coach: null,
@@ -165,9 +191,17 @@ export const useGame = create<GameState>((set, get) => ({
   ...initial,
   setStatus: (status) => set({ status }),
   setSender: (sender) => set({ sender }),
+  setDealStep: (dealStep) => set({ dealStep }),
+  finishDeal: () => set({ dealAnimation: null, dealStep: 5 }),
   reset: () => set({ ...initial }),
   select: (selected) => set({ selected }),
   dismissResult: () => set({ win: null, drawn: false, drawInfo: null }),
+  confirmResult: () => {
+    const { seat, resultRequired, resultConfirmed, nextHandAt, sender, resultFinal, renewalOpen } = get();
+    if (seat !== null && nextHandAt !== null && resultRequired.includes(seat)
+        && !resultConfirmed.includes(seat) && (!resultFinal || renewalOpen)) sender?.({ type: "CONFIRM_RESULT" });
+  },
+  rematch: () => get().sender?.({ type: "REMATCH" }),
   act: (a) => {
     get().sender?.({ type: "ACTION", payload: a });
     set({ legal: [], deadline: null, waits: {}, selected: null, hint: null });
@@ -181,6 +215,8 @@ export const useGame = create<GameState>((set, get) => ({
     const text = message.trim();
     if (text) get().sender?.({ type: "CHAT", payload: { message: text } });
   },
+  sendVoice: (data, mime, duration_ms) => get().sender?.({ type: "VOICE", payload: { data, mime, duration_ms } }),
+  setVoicePlayingSeat: (seat) => set({ voicePlayingSeat: seat }),
   handle: (msg) => {
     const p = msg.payload ?? {};
     const names = (get().room?.seats ?? []).map((s, i) => (s ? localName(s.name) : SEATS[i]));
@@ -202,13 +238,20 @@ export const useGame = create<GameState>((set, get) => ({
         const room = get().room;
         useAccount.getState().resetHandRewards();
         set({
-          win: null, drawn: false, drawInfo: null, nextHandAt: null, log: [], gameEnd: null,
+          win: null, drawn: false, drawInfo: null, nextHandAt: null,
+          resultRequired: [], resultConfirmed: [], resultFinal: false,
+          renewalOpen: false, hostSeat: null, log: [], gameEnd: null,
+          dealAnimation: null, dealStep: 0,
           room: room ? { ...room, status: "IN_GAME" } : room,
         });
         break;
       }
       case "DEAL":
-        set({ selected: null });
+        set({ selected: null, dealStep: 0, dealAnimation: {
+          dice: Array.isArray(p.dice) && p.dice.length === 3
+            ? [Number(p.dice[0]), Number(p.dice[1]), Number(p.dice[2])] : [1, 1, 1],
+          breakSeat: Number(p.break_seat ?? 0), breakStack: Number(p.break_stack ?? 0), at: Date.now(),
+        } });
         break;
       case "STATE_UPDATE": {
         const view = p as unknown as GameView;
@@ -241,13 +284,27 @@ export const useGame = create<GameState>((set, get) => ({
             ? { tenpai: p.tenpai as boolean[], declared: (p.declared as boolean[] | undefined) ?? [] } : null });
         break;
       case "NEXT_HAND_IN":
-        set({ nextHandAt: Date.now() + Number(p.seconds ?? 0) * 1000 });
+      case "RESULT_CONFIRMATIONS":
+        set({ nextHandAt: typeof p.seconds === "number" ? Date.now() + p.seconds * 1000 : 0,
+          resultRequired: Array.isArray(p.required) ? p.required as number[] : [],
+          resultConfirmed: Array.isArray(p.confirmed) ? p.confirmed as number[] : [],
+          resultFinal: Boolean(p.is_final), renewalOpen: Boolean(p.renewal_open),
+          hostSeat: typeof p.host_seat === "number" ? p.host_seat : null });
         break;
       case "GAME_END":
         set({ gameEnd: p as unknown as GameEnd });
         break;
       case "CHAT":
         set({ chat: [...get().chat.slice(-100), { seat: p.seat as number, message: p.message as string, at: Date.now() }] });
+        break;
+      case "VOICE":
+        if (typeof p.data === "string" && typeof p.mime === "string") {
+          set({ chat: [...get().chat.slice(-30), { seat: p.seat as number, message: "", audio: p.data, mime: p.mime, at: Date.now() }] });
+        }
+        break;
+      case "SEAT_DRAW":
+        set({ seatDraw: { names: Array.isArray(p.names) ? p.names as string[] : [],
+          dealer: Number(p.dealer ?? 0), at: Date.now() } });
         break;
       case "PLAYER_DISCONNECTED": {
         const grace = typeof p.grace === "number" ? p.grace : null;

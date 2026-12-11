@@ -99,10 +99,12 @@ def _indices(hand_34: list[int]) -> list[int]:
     return out
 
 
-def _need(n_melds: int) -> int:
-    need = MAX_MELDS - n_melds
+def _need(n_melds: int, meld_target: int = MAX_MELDS) -> int:
+    if meld_target not in (4, 5):
+        raise ValueError("meld_target must be 4 or 5")
+    need = meld_target - n_melds
     if need < 0:
-        raise ValueError("n_melds must be at most 5")
+        raise ValueError("n_melds exceeds meld_target")
     return need
 
 
@@ -203,37 +205,41 @@ def _total(parts: list[Vec]) -> int:
     return _final(acc, parts[3])
 
 
-def tiles_needed(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None) -> int:
+def tiles_needed(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None,
+                 meld_target: int = MAX_MELDS) -> int:
     """Minimum tiles to add so the hand contains (5 - n_melds) melds and a pair.
 
     fixed: the per-kind number of tiles the melds have taken out of the wall
     (see engine.hand.meld_counts).  Without it the four-copy limit is applied
     as if no meld existed.
     """
-    need = _need(n_melds)
+    need = _need(n_melds, meld_target)
     return _total(_parts(hand_34, fixed, need))
 
 
-def shanten(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None) -> int:
+def shanten(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None,
+            meld_target: int = MAX_MELDS) -> int:
     """-1 = complete, 0 = tenpai, 1 = one away, …
 
     hand_34: 34-length count vector of concealed tiles (melds and concealed kongs excluded).
     n_melds: number of declared sets (chi/pon/kong, including concealed kongs).
     fixed: per-kind number of tiles the melds hold (engine.hand.meld_counts).
     """
-    return tiles_needed(hand_34, n_melds, fixed) - 1
+    return tiles_needed(hand_34, n_melds, fixed, meld_target) - 1
 
 
-def is_complete(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None) -> bool:
-    return shanten(hand_34, n_melds, fixed) == -1
+def is_complete(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None,
+                meld_target: int = MAX_MELDS) -> bool:
+    return shanten(hand_34, n_melds, fixed, meld_target) == -1
 
 
 class _Hand:
     """Part vectors of a hand with cached combinations of the unchanged parts."""
 
-    def __init__(self, hand_34: list[int], n_melds: int, fixed: list[int] | None = None) -> None:
+    def __init__(self, hand_34: list[int], n_melds: int, fixed: list[int] | None = None,
+                 meld_target: int = MAX_MELDS) -> None:
         self.counts = list(hand_34)
-        self.need = _need(n_melds)
+        self.need = _need(n_melds, meld_target)
         self.fixed = fixed
         self.idx = _indices(self.counts)
         self.parts = [_part_of(k, self.counts, self.idx[k], fixed, self.need) for k in range(4)]
@@ -293,13 +299,14 @@ class _Hand:
         return _final(_combine(_combine(vecs[0], vecs[1]), vecs[2]), vecs[3])
 
 
-def uke_ire(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None) -> list[int]:
+def uke_ire(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None,
+            meld_target: int = MAX_MELDS) -> list[int]:
     """Tiles whose draw lowers the shanten number of a 3n+1 hand.
 
     For a tenpai hand these are exactly the winning tiles.  A tile the melds
     already hold four copies of can never be drawn.
     """
-    h = _Hand(hand_34, n_melds, fixed)
+    h = _Hand(hand_34, n_melds, fixed, meld_target)
     base = h.cost()
     return [
         t
@@ -309,10 +316,11 @@ def uke_ire(hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None
 
 
 def discard_table(
-    hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None
+    hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None,
+    meld_target: int = MAX_MELDS,
 ) -> dict[int, tuple[int, list[int]]]:
     """For each tile in a 3n+2 hand: (shanten after discarding it, its effective tiles)."""
-    h = _Hand(hand_34, n_melds, fixed)
+    h = _Hand(hand_34, n_melds, fixed, meld_target)
     out: dict[int, tuple[int, list[int]]] = {}
     for d in range(34):
         if not hand_34[d]:
@@ -332,8 +340,9 @@ def discard_table(
 
 
 def shanten_after_discards(
-    hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None
+    hand_34: list[int], n_melds: int = 0, fixed: list[int] | None = None,
+    meld_target: int = MAX_MELDS,
 ) -> dict[int, int]:
     """Shanten after discarding each tile of a 3n+2 hand (cheap: no effective tiles)."""
-    h = _Hand(hand_34, n_melds, fixed)
+    h = _Hand(hand_34, n_melds, fixed, meld_target)
     return {d: h.cost_with({d: -1}) - 1 for d in range(34) if hand_34[d]}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from engine import tiles
+from engine.game import new_game
 from engine.hand import Meld, MeldType
 from engine.profile import get_profile
 from engine.score import (
@@ -295,6 +296,21 @@ def test_flowers():
     assert [(i.id, i.tai) for i in flower_items(tuple(P("春夏秋冬梅")), EAST, PROFILE)] == [
         ("T11", 2), ("T10", 1)
     ]
+
+
+def test_flower_origin_is_opening_seat_for_16_and_dealer_for_13():
+    game16 = new_game(seed=1, dealer=0, rules=ScoringRules(hand_size=16))
+    # Seed 1 opens at seat 1, so dealer seat 0 is North from the opening seat.
+    assert game16.flower_seat_wind(0) == NORTH
+    assert game16.seat_wind(0) == NORTH
+
+    game13 = new_game(seed=1, dealer=0, rules=ScoringRules(hand_size=13))
+    assert game13.flower_seat_wind(0) == EAST
+
+    # Flower tai uses the separate opening-seat wind, while seat wind stays East.
+    c = ctx("123m 456m 789p 111s 67s 55p", "8s", seat=EAST,
+            flowers="冬竹", flower_seat_wind=NORTH)
+    assert ids(c)["T10"] == 2
 
 
 def test_chicken_hand_and_cap():

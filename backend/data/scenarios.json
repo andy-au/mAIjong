@@ -271,93 +271,93 @@
  },
  {
   "id": "defense-01",
-  "title": "防守：對手已宣告聽牌（1）",
-  "seed": 923368332,
-  "step": 29,
+  "title": "防守：對手喊 MIGI（1）",
+  "seed": 1727971462,
+  "step": 2,
   "seat": 2,
   "category": "defense",
-  "description": "有對手已經宣告聽牌，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
+  "description": "有對手已喊 MIGI，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
  },
  {
   "id": "defense-02",
-  "title": "防守：對手已宣告聽牌（2）",
-  "seed": 1248499963,
-  "step": 5,
-  "seat": 1,
+  "title": "防守：對手喊 MIGI（2）",
+  "seed": 1727971462,
+  "step": 3,
+  "seat": 3,
   "category": "defense",
-  "description": "有對手已經宣告聽牌，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
+  "description": "有對手已喊 MIGI，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
  },
  {
   "id": "defense-03",
-  "title": "防守：對手已宣告聽牌（3）",
-  "seed": 131788885,
-  "step": 49,
+  "title": "防守：對手喊 MIGI（3）",
+  "seed": 1727971462,
+  "step": 5,
   "seat": 0,
   "category": "defense",
-  "description": "有對手已經宣告聽牌，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
+  "description": "有對手已喊 MIGI，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
  },
  {
   "id": "defense-04",
-  "title": "防守：對手已宣告聽牌（4）",
-  "seed": 623782527,
-  "step": 29,
-  "seat": 1,
+  "title": "防守：對手喊 MIGI（4）",
+  "seed": 1727971462,
+  "step": 9,
+  "seat": 2,
   "category": "defense",
-  "description": "有對手已經宣告聽牌，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
+  "description": "有對手已喊 MIGI，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
  },
  {
   "id": "defense-05",
-  "title": "防守：對手已宣告聽牌（5）",
-  "seed": 157516163,
-  "step": 34,
-  "seat": 2,
+  "title": "防守：對手喊 MIGI（5）",
+  "seed": 1727971462,
+  "step": 10,
+  "seat": 3,
   "category": "defense",
-  "description": "有對手已經宣告聽牌，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
+  "description": "有對手已喊 MIGI，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
  },
  {
   "id": "defense-06",
-  "title": "防守：對手已宣告聽牌（6）",
-  "seed": 13342258,
-  "step": 26,
-  "seat": 3,
+  "title": "防守：對手喊 MIGI（6）",
+  "seed": 1727971462,
+  "step": 11,
+  "seat": 0,
   "category": "defense",
-  "description": "有對手已經宣告聽牌，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
+  "description": "有對手已喊 MIGI，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
  },
  {
   "id": "defense-07",
-  "title": "防守：對手已宣告聽牌（7）",
-  "seed": 1773381238,
-  "step": 28,
+  "title": "防守：對手喊 MIGI（7）",
+  "seed": 1727971462,
+  "step": 13,
   "seat": 2,
   "category": "defense",
-  "description": "有對手已經宣告聽牌，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
+  "description": "有對手已喊 MIGI，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
  },
  {
   "id": "defense-08",
-  "title": "防守：對手已宣告聽牌（8）",
-  "seed": 2051440534,
-  "step": 33,
+  "title": "防守：對手喊 MIGI（8）",
+  "seed": 1727971462,
+  "step": 14,
   "seat": 3,
   "category": "defense",
-  "description": "有對手已經宣告聽牌，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
+  "description": "有對手已喊 MIGI，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
  },
  {
   "id": "defense-09",
-  "title": "防守：對手已宣告聽牌（9）",
-  "seed": 1623893716,
-  "step": 43,
+  "title": "防守：對手喊 MIGI（9）",
+  "seed": 1727971462,
+  "step": 2,
   "seat": 2,
   "category": "defense",
-  "description": "有對手已經宣告聽牌，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
+  "description": "有對手已喊 MIGI，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
  },
  {
   "id": "defense-10",
-  "title": "防守：對手已宣告聽牌（10）",
-  "seed": 619598987,
-  "step": 38,
-  "seat": 1,
+  "title": "防守：對手喊 MIGI（10）",
+  "seed": 1727971462,
+  "step": 3,
+  "seat": 3,
   "category": "defense",
-  "description": "有對手已經宣告聽牌，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
+  "description": "有對手已喊 MIGI，你離聽牌還有距離。這一張要怎麼打才不會放槍？"
  },
  {
   "id": "call-01",

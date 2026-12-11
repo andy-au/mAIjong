@@ -4,7 +4,7 @@ import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { useEffect, useRef } from "react";
 import type { GameView, MeldView, PlayerView } from "@/lib/protocol";
 import { sfx } from "@/lib/sfx";
-import { type TableLayout, relSeat, tableLayout } from "@/lib/tableLayout";
+import { compassSize, type TableLayout, relSeat, tableLayout } from "@/lib/tableLayout";
 import { TILE_H, TILE_W, ensureTileFont, tileBack, tileCanvas } from "@/lib/tilePainter";
 import { useLocale } from "@/lib/i18n";
 import { useAccount } from "@/store/accountStore";
@@ -177,6 +177,7 @@ interface Scene {
   selected: number | null;
   discardable: Set<number>;
   onTile: (tile: number) => void;
+  dealVisible: number | null;
 }
 
 function render(app: Application, tex: Textures, sc: Scene) {
@@ -191,19 +192,20 @@ function render(app: Application, tex: Textures, sc: Scene) {
     memories.set(app, mem);
   }
   mem.generation += 1;
-  const g = tableLayout(app.screen.width, app.screen.height);
+  const g = tableLayout(app.screen.width, app.screen.height, sc.view.hand_size ?? 16);
   const me = sc.view.you ?? 0;
   const last = sc.view.last_discard;
 
   for (const p of sc.view.players) {
     const rel = relSeat(p.seat, me);
     const area = new Container();
-    area.x = g.cx;
+    const sideOffset = (g.playW - g.L) / 2;
+    area.x = g.cx + (rel === 1 ? sideOffset : rel === 3 ? -sideOffset : 0);
     area.y = g.cy;
     area.rotation = (-rel * Math.PI) / 2;
     stage.addChild(area);
     drawRiver(app, mem, area, tex, p, g, !!last && last[0] === p.seat, sc.selected);
-    if (rel !== 0) drawOpponent(area, tex, p, g, sc.selected);
+    if (rel !== 0) drawOpponent(area, tex, p, g, rel, sc.selected, sc.dealVisible);
   }
   mem.rivers = sc.view.players.map((p) => p.discards.length);
   drawMyHand(app, mem, stage, tex, sc.view.players[me], sc, g);
@@ -211,11 +213,11 @@ function render(app: Application, tex: Textures, sc: Scene) {
 
 function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures, p: PlayerView,
   g: TableLayout, lastIsMine: boolean, highlight: number | null) {
-  const perRow = 6;
+  const perRow = 10;
   const w = g.sd;
   const h = g.sdH;
   const startX = -((perRow * w) / 2);
-  const startY = g.L * 0.13;
+  const startY = compassSize(g) / 2 + (g.compact ? 4 : 8);
   const isNew = p.discards.length === (mem.rivers[p.seat] ?? 0) + 1;
   p.discards.forEach((t, i) => {
     const s = tileSprite(tex, t, w);
@@ -237,15 +239,19 @@ function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures
   });
 }
 
-function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLayout,
-  highlight: number | null) {
+function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLayout, rel: number,
+  highlight: number | null, dealVisible: number | null) {
   const w = g.sd * 0.98;
   const h = (w * TILE_H) / TILE_W;
-  const y = g.L / 2 - h - 8;
+  const sideOutset = rel === 1 || rel === 3 ? (g.compact ? 14 : 24) : 0;
+  const topPanelGap = rel === 2 ? (g.compact ? 16 : 8) : 0;
+  const y = g.L / 2 - h - 8 + (g.compact ? 6 : 0) + sideOutset - topPanelGap;
   const meldCount = p.melds.reduce((n, m) => n + m.tiles.length, 0);
   const total = p.hand_count + meldCount + p.melds.length * 0.35;
   let x = -((total * (w - 1)) / 2);
-  const handTiles = p.hand ?? Array(p.hand_count).fill(null);
+  x = drawMelds(area, tex, p.melds, x, y, w, highlight) + (p.melds.length ? w * 0.5 : 0);
+  const handTiles = (p.hand ?? Array(p.hand_count).fill(null))
+    .slice(0, dealVisible === null ? undefined : dealVisible);
   for (const t of handTiles) {
     const s = tileSprite(tex, t, w);
     s.x = x;
@@ -253,8 +259,6 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
     area.addChild(s);
     x += w - 1;
   }
-  x += w * 0.5;
-  drawMelds(area, tex, p.melds, x, y, w, highlight);
   p.flowers.forEach((f, i) => {
     const s = tileSprite(tex, f, w * 0.72);
     // clear of the seat badges, which sit in the corners (0.4 L from the centre)
@@ -266,7 +270,7 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
 
 function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textures, p: PlayerView,
   sc: Scene, g: TableLayout) {
-  const hand = p.hand ?? [];
+  const hand = (p.hand ?? []).slice(0, sc.dealVisible === null ? undefined : sc.dealVisible);
   const meldCount = p.melds.reduce((n, m) => n + m.tiles.length, 0);
   const lastDraw = sc.view.last_draw;
   let tiles = hand;
@@ -279,8 +283,17 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     }
   }
   const justDrew = drawn !== null && hand.length === mem.handLen + 1;
+  // Keep the player's own exposed flowers visible beside the hand. They are not
+  // part of the concealed hand array, so the hand renderer never shows them.
+  const flowerW = Math.max(18, g.sd * 0.72);
+  p.flowers.forEach((flower, i) => {
+    const sprite = tileSprite(tex, flower, flowerW);
+    sprite.x = -g.playW / 2 + i * (flowerW + 2);
+    sprite.y = g.H / 2 - g.handH - sprite.height - 12;
+    stage.addChild(sprite);
+  });
   mem.handLen = hand.length;
-  // one row, or two on portrait phones; the fresh draw and the melds end the last row
+  // one row, or two on portrait phones; melds lead the final row at the left
   const split = g.handRows === 2 ? Math.ceil(tiles.length / 2) : tiles.length;
   const rows = g.handRows === 2 ? [tiles.slice(0, split), tiles.slice(split)] : [tiles];
   const tail = 1.4 + meldCount * 0.72 + p.melds.length * 0.3 + 0.5;
@@ -328,10 +341,14 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     const rowW = (row.length + (last && drawn !== null ? 1.4 : 0)) * w
       + (last ? meldCount * w * 0.72 + p.melds.length * w * 0.3 : 0);
     x = Math.max(8, (g.W - rowW) / 2);
-    y = g.H - h - 18 - (rows.length - 1 - k) * (h + 6);
+    const handBottom = g.handRows === 2 ? 18 : g.compact ? 60 : 88;
+    y = g.H - h - handBottom - (rows.length - 1 - k) * (h + 6);
     // soft shadow under the row
     stage.addChild(new Graphics().roundRect(x - 10, y + h - 6, rowW + 20, 16, 8)
       .fill({ color: COLORS.shadow, alpha: 0.35 }));
+    if (last && p.melds.length) {
+      x = drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected) + w * 0.5;
+    }
     row.forEach((t, j) => place(t, offset + j));
     offset += row.length;
     if (!last) return;
@@ -339,8 +356,6 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
       x += w * 0.4;
       place(drawn, "drawn");
     }
-    x += w * 0.5;
-    drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected);
   });
 }
 
@@ -362,6 +377,8 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
   const legal = useGame((s) => s.legal);
   const locale = useLocale((s) => s.locale);
   const back = useAccount((s) => s.profile?.equipped.tile_back);
+  const dealAnimation = useGame((s) => s.dealAnimation);
+  const dealStep = useGame((s) => s.dealStep);
 
   useEffect(() => {
     let disposed = false;
@@ -405,7 +422,8 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
     const st = useGame.getState();
     const f = fixedRef.current;
     if (app && tex && f) {
-      render(app, tex, { view: f.view, selected: null, discardable: new Set(), onTile: () => undefined });
+      render(app, tex, { view: f.view, selected: null, discardable: new Set(),
+        onTile: () => undefined, dealVisible: null });
       return;
     }
     if (!app || !tex || !st.view) return;
@@ -417,6 +435,10 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
       view: st.view,
       selected: st.selected,
       discardable,
+      dealVisible: st.dealAnimation
+        ? st.dealStep < 4 ? st.dealStep * 4
+          : st.dealStep === 4 ? (st.view.hand_size ?? 16) : (st.view.hand_size ?? 16) + 1
+        : null,
       onTile: (tile) => {
         const cur = useGame.getState();
         if (cur.selected === tile) {
@@ -434,7 +456,7 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
 
   useEffect(() => {
     redraw();
-  }, [view, selected, legal, fixed, locale, back]);
+  }, [view, selected, legal, fixed, locale, back, dealAnimation, dealStep]);
 
   return <div ref={host} className="absolute inset-0" aria-label="牌桌" role="img" />;
 }

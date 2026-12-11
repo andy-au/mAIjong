@@ -90,7 +90,7 @@ def _progress(room: Room, g: GameState, final_scores: list[int] | None
     from engine.match import ranks
 
     out: dict[int, list[dict[str, Any]]] = {}
-    if g.result is None or room.scenario is not None:
+    if g.result is None or room.scenario is not None or room.kind == "PRIVATE":
         return out
     order = ranks(final_scores) if final_scores is not None else None
     with session_factory()() as db:

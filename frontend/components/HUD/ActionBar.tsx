@@ -52,7 +52,7 @@ function SeenCount({ tile }: { tile: number }) {
   );
 }
 
-/** After declaring ready, the waits and copies left stay on screen (DESIGN.md §10). */
+/** After calling MIGI, the waits and copies left stay on screen. */
 export function ReadyWaits() {
   const t = useT();
   const me = useGame((s) => (s.view && s.view.you !== null ? s.view.players[s.view.you] : null));
@@ -60,8 +60,8 @@ export function ReadyWaits() {
   if (!me?.declared_ting || !me.waits?.length || ended) return null;
   const total = me.waits.reduce((n, [, left]) => n + left, 0);
   return (
-    <div className="panel flex animate-pop-in items-center gap-2 px-3 py-2" role="status" aria-label={t("聽牌中")}>
-      <span className="rounded-md bg-pink px-1.5 text-sm font-black">{t("聽牌中")}</span>
+    <div className="panel flex animate-pop-in items-center gap-2 px-3 py-2" role="status" aria-label={t("MIGI 中")}>
+      <span className="rounded-md bg-pink px-1.5 text-sm font-black">{t("MIGI 中")}</span>
       {me.waits.map(([w, left]) => (
         <span key={w} className="flex flex-col items-center">
           <TileImage id={w} width={24} />
@@ -81,7 +81,7 @@ export function ActionBar() {
   const deadline = useGame((s) => s.deadline);
   const send = useGame((s) => s.sender);
   const t = useT();
-  if (!view || legal.length === 0) return null;
+  if (!view) return null;
 
   const discardPhase = view.phase === "DISCARD";
   const find = (type: Action["action_type"], tile: number | null = null) =>
@@ -94,47 +94,48 @@ export function ActionBar() {
   const discard = selected !== null ? find("DISCARD", selected) : undefined;
   const ting = selected !== null ? find("TING", selected) : undefined;
   const lastTile = view.last_discard?.[1] ?? null;
+  const chiChoices = chis.length > 0 && lastTile !== null ? chis : [];
 
   return (
-    <div className="flex flex-wrap items-end justify-end gap-2 sm:gap-3" role="group" aria-label={t("可執行的動作")}>
+    <div className="flex flex-wrap items-end justify-end gap-1.5 sm:gap-3" role="group" aria-label={t("可執行的動作")}>
       {selected !== null && <SeenCount tile={selected} />}
       {selected !== null && discardPhase && <WaitsPreview tile={selected} />}
-      {discardPhase && selected === null && !hu && kongs.length === 0 && (
-        <p className="hidden rounded-full bg-black/40 px-4 py-2 text-sm text-ivory-dim sm:block">
-          {t("點一張牌選取，再點一次打出（鍵盤：← → 選牌、Enter 打出）。")}
-        </p>
-      )}
       <HintButton />
       {deadline !== null && (
         <GameButton variant="ghost" size="sm" onClick={() => send?.({ type: "EXTEND_TIME" })}>
           {t("延長 15 秒")}
         </GameButton>
       )}
-      {chis.map((a) => (
-        <GameButton key={a.action_type} variant="blue" size="lg" aria-keyshortcuts="C" className="animate-pop-in"
-          onClick={() => act(a)}>
-          {t("吃")}
-          {lastTile !== null && (
-            <span className="flex gap-[1px]">
-              {CHI_OFFSETS[a.action_type].map((o) => <TileImage key={o} id={lastTile + o} width={22} />)}
-            </span>
-          )}
-        </GameButton>
-      ))}
+      {chiChoices.length > 0 ? chiChoices.map((action) => (
+        <button key={action.action_type} type="button"
+          onClick={() => act(action)}
+          aria-label={t("吃 {tiles}", { tiles: CHI_OFFSETS[action.action_type].map((offset) => tileName((lastTile as number) + offset)).join("、") })}
+          className="table-call-btn chi-sequence-btn flex min-h-12 items-center gap-1.5 rounded-xl border-2 border-sky-300/70 bg-felt-deep px-2 py-1.5 text-ivory shadow-[0_3px_0_#173e67] transition hover:border-sky-200 hover:bg-sky-900/70 active:translate-y-0.5 active:shadow-none">
+          <span className="text-sm font-black text-sky-200">{t("吃")}</span>
+          <span className="flex items-end gap-0.5">
+            {CHI_OFFSETS[action.action_type].map((offset) => <span key={offset} className={offset === 0 ? "rounded-sm ring-2 ring-gold" : ""}>
+              <TileImage id={(lastTile as number) + offset} width={30} />
+            </span>)}
+          </span>
+        </button>
+      )) : <GameButton variant="blue" size="sm" className="table-call-btn" disabled silent>{t("吃")}</GameButton>}
       {pon && (
-        <GameButton variant="green" size="lg" aria-keyshortcuts="P" className="animate-pop-in" onClick={() => act(pon)}>
-          {t("碰")} {lastTile !== null ? tileName(lastTile) : ""}
+        <GameButton variant="green" size="sm" aria-keyshortcuts="P" className="table-call-btn animate-pop-in" onClick={() => act(pon)}>
+          {t("碰")}
         </GameButton>
       )}
+      {!pon && <GameButton disabled silent variant="green" size="sm" className="table-call-btn">{t("碰")}</GameButton>}
       {kongs.map((a) => (
-        <GameButton key={a.tile} variant="primary" size="lg" aria-keyshortcuts="K" className="animate-pop-in"
+        <GameButton key={a.tile} variant="green" size="sm" aria-keyshortcuts="K" aria-label={t("槓 {tile}", { tile: tileName(a.tile as number) })}
+          className="table-call-btn animate-pop-in"
           onClick={() => act(a)}>
-          {t("槓")} {tileName(a.tile as number)}
+          {t("槓")}{kongs.length > 1 && <small>{tileName(a.tile as number)}</small>}
         </GameButton>
       ))}
+      {kongs.length === 0 && <GameButton disabled silent variant="green" size="sm" className="table-call-btn">{t("槓")}</GameButton>}
       {ting && (
         <GameButton variant="pink" size="lg" aria-keyshortcuts="T" className="animate-pop-in" onClick={() => act(ting)}>
-          {t("打出 {tile} 並宣告聽牌", { tile: tileName(selected as number) })}
+          {t("MIGI（打出 {tile}）", { tile: tileName(selected as number) })}
         </GameButton>
       )}
       {discard && (
@@ -143,16 +144,17 @@ export function ActionBar() {
         </GameButton>
       )}
       {pass && (
-        <GameButton variant="ghost" size="lg" aria-keyshortcuts="X" onClick={() => act(pass)}>
+        <GameButton variant="ghost" size="sm" aria-keyshortcuts="X" className="table-call-btn" onClick={() => act(pass)}>
           {t("過")}
         </GameButton>
       )}
       {hu && (
-        <GameButton variant="danger" size="xl" aria-keyshortcuts="H" className="animate-pulse-glow px-10 font-display"
+        <GameButton variant="primary" size="sm" aria-keyshortcuts="H" className="table-call-btn animate-pulse-glow"
           onClick={() => act(hu)}>
           {discardPhase ? t("自摸") : t("胡")}
         </GameButton>
       )}
+      {!hu && <GameButton disabled silent variant="primary" size="sm" className="table-call-btn">{t("胡")}</GameButton>}
     </div>
   );
 }

@@ -11,6 +11,8 @@ the WebSocket layer only depends on the methods used here.
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import contextlib
 import dataclasses
 import logging
@@ -47,6 +49,7 @@ from engine.game import (
 from engine.match import MatchState, finish_hand, new_match, ranks, start_hand
 from engine.profile import DEFAULT_PROFILE
 from engine.score import ScoringRules
+from engine.wall import opening_roll
 
 log = logging.getLogger("maijong.hub")
 
@@ -61,17 +64,27 @@ class Socket(Protocol):
 
 @dataclass
 class RoomConfig:
+    hand_size: int = 16
+    hk_min_faan: int = 3
+    hk_max_faan: int = 10
+    hk_scoring: str = "half"
+    hk_min_points: int = 8
+    hk_custom_points: tuple[int, ...] = ()
+    hk_flowers: bool = True
+    hk_closed_faan: bool = True
     time_limit: float | None = 30.0
     rounds: int = 1
     base_points: int = 100
     tai_points: int = 50
+    migi_rounds: int = 0
+    ligu: bool = False
     tai_cap: int | None = None
     # Modified in this fork: name of the rules profile that prices the hand
     # (see engine/profile.py) — the tai table is a per-room choice.
     profile: str = DEFAULT_PROFILE
     bot_levels: list[int | None] = field(default_factory=lambda: [None, None, None, None])
     bot_delay: float = 0.6
-    next_hand_delay: float = 4.0
+    next_hand_delay: float = 15.0
     quick_wait: float = 30.0
     public: bool = False
     tutor: bool = False  # guided game: coach notes after every discard
@@ -120,8 +133,11 @@ class Room:
         self.kind = kind
         self.config = config
         self.host_id = host_id
+        self.host_seat: int | None = None
         self.status = "WAITING"
         self.seats: list[Seat | None] = [None] * 4
+        # WS tickets retain their original seat; this maps it to the current drawn seat.
+        self.seat_alias = [0, 1, 2, 3]
         self.match: MatchState | None = None
         self.game: GameState | None = None
         self.version = 0
@@ -143,13 +159,18 @@ class Room:
         self.store: RoomStore = NullStore()
         self.hand_seed: int | None = None  # seed of the current hand (for recovery)
         self.hand_started_at: float | None = None  # wall clock, for games.result duration_s
+        self.result_confirmed: set[int] = set()
+        self.result_deadline: float | None = None
+        self.renewal_open = False
+        self.score_history: list[dict[str, Any]] = []
+        self.round_result: tuple[str, dict[str, Any]] | None = None
         self.quick_ratings: list[float] = []  # ratings of people who joined a quick match
         self._dirty = False
         self._writer_task: asyncio.Task[None] | None = None
         for i, lvl in enumerate(config.bot_levels):
             if lvl is not None:
                 self.seats[i] = Seat(i, name=bot_name(i, lvl), bot_level=lvl,
-                                     agent=create_agent(lvl))
+                                     agent=create_agent(lvl, hand_size=config.hand_size))
 
     # ------------------------------------------------------------ seating
     def attach_agent(self, seat: int, agent_row: Any) -> None:
@@ -182,6 +203,9 @@ class Room:
         else:
             raise ValueError("room full")
         self.seats[idx] = Seat(idx, user_id=user_id, name=name)
+        if (self.kind == "PRIVATE" and self.host_seat is None
+                and (self.host_id is None or self.host_id == user_id)):
+            self.host_seat = idx
         self._persist()
         return idx
 
@@ -190,6 +214,7 @@ class Room:
         return {
             "room_id": self.id, "code": self.code, "type": self.kind, "status": self.status,
             "host_id": self.host_id,
+            "host_seat": self.host_seat,
             "seats": [s.public() if s else None for s in self.seats],
             "scenario": self.scenario_info,
             # seconds until bots fill a waiting quick match (relative: clocks differ)
@@ -197,20 +222,30 @@ class Room:
                         if self.fill_at is not None and self.status == "WAITING" else None),
             "config": {
                 "time_limit": cfg.time_limit, "rounds": cfg.rounds,
+                "hand_size": cfg.hand_size,
+                "hk_min_faan": cfg.hk_min_faan, "hk_max_faan": cfg.hk_max_faan,
+                "hk_scoring": cfg.hk_scoring, "hk_min_points": cfg.hk_min_points,
+                "hk_custom_points": list(cfg.hk_custom_points),
+                "hk_flowers": cfg.hk_flowers, "hk_closed_faan": cfg.hk_closed_faan,
                 "base_points": cfg.base_points, "tai_points": cfg.tai_points,
+                "migi_rounds": cfg.migi_rounds, "ligu": cfg.ligu,
                 "tai_cap": cfg.tai_cap, "profile": cfg.profile,
                 "bot_levels": cfg.bot_levels,
             },
             "match": None if self.match is None else {
+                "first_dealer": self.match.first_dealer,
                 "dealer": self.match.dealer, "dealer_streak": self.match.dealer_streak,
                 "round_wind": self.match.round_wind, "hands_played": self.match.hands_played,
                 "scores": self.match.scores, "finished": self.match.finished,
+                "history": self.score_history,
             },
         }
 
     # ------------------------------------------------------------ connections
     async def connect(self, seat: int | None, ws: Socket) -> None:
         async with self.lock:
+            if seat is not None:
+                seat = self.seat_alias[seat]
             if seat is None:
                 self.spectators.append(ws)
             else:
@@ -224,6 +259,9 @@ class Room:
                 window = get_settings().reconnect_window_sec
                 if since is not None and st.taken_over and time.time() - since <= window:
                     st.taken_over = False
+                    if self.status == "ROUND_END":
+                        self.result_confirmed.discard(seat)
+                        await self._broadcast("RESULT_CONFIRMATIONS", self._result_wait())
                 st.disconnected_at = None
                 await self._send(ws, "JOINED", {"seat": seat, "room_code": self.code,
                                                 "room": self.public()})
@@ -233,6 +271,8 @@ class Room:
 
     async def disconnect(self, seat: int | None, ws: Socket) -> None:
         async with self.lock:
+            if seat is not None:
+                seat = self.seat_alias[seat]
             if seat is None:
                 with contextlib.suppress(ValueError):
                     self.spectators.remove(ws)
@@ -246,23 +286,33 @@ class Room:
                 return
             st.disconnected_at = time.time()
             # the others can show how long until an AI plays this seat (none before the start)
-            grace = get_settings().grace_period_sec if self.status == "IN_GAME" else None
+            grace = (get_settings().grace_period_sec
+                     if self.status in ("IN_GAME", "ROUND_END") else None)
             await self._broadcast("PLAYER_DISCONNECTED", {"seat": seat, "grace": grace})
-            if self.status == "IN_GAME":
+            if self.status in ("IN_GAME", "ROUND_END"):
                 self._spawn(self._takeover_after_grace(seat, st.disconnected_at))
 
     async def _takeover_after_grace(self, seat: int, since: float) -> None:
         await asyncio.sleep(get_settings().grace_period_sec)
         async with self.lock:
             st = self.seats[seat]
-            if st is None or st.disconnected_at != since or self.status != "IN_GAME":
+            if st is None or st.disconnected_at != since \
+                    or self.status not in ("IN_GAME", "ROUND_END"):
                 return
             st.taken_over = True
             if st.agent is None:
-                st.agent = create_agent(get_settings().default_bot_level)
+                st.agent = create_agent(get_settings().default_bot_level,
+                                        hand_size=self.config.hand_size)
             await self._broadcast("SEAT_BOT_FILL", {"seat": seat,
                                                     "level": get_settings().default_bot_level})
-            self._schedule_actors()
+            if self.status == "ROUND_END":
+                self.result_confirmed.add(seat)
+                await self._broadcast("RESULT_CONFIRMATIONS", self._result_wait())
+                if (self.match is not None and (not self.match.finished or self.renewal_open)
+                        and self._required_confirmations() <= self.result_confirmed):
+                    await self._advance_hand_locked()
+            else:
+                self._schedule_actors()
 
     # ------------------------------------------------------------ lifecycle
     async def start(self) -> None:
@@ -276,14 +326,25 @@ class Room:
             if self.seats[i] is None:
                 lvl = get_settings().default_bot_level
                 self.seats[i] = Seat(i, name=bot_name(i, lvl), bot_level=lvl,
-                                     agent=create_agent(lvl))
+                                     agent=create_agent(lvl, hand_size=self.config.hand_size))
                 self.config.bot_levels[i] = lvl
                 await self._broadcast("SEAT_BOT_FILL", {"seat": i, "level": lvl})
+        first_dealer = self.rng.randrange(4)
+        if self.kind == "PRIVATE":
+            await self._draw_seats_locked(first_dealer)
         cfg = self.config
         self.match = new_match(
-            first_dealer=self.rng.randrange(4), rounds=cfg.rounds,
-            rules=ScoringRules(cfg.base_points, cfg.tai_points, cfg.tai_cap,
-                               cfg.profile),
+            first_dealer=first_dealer, rounds=cfg.rounds,
+            rules=ScoringRules(
+                base_points=cfg.base_points, tai_points=cfg.tai_points,
+                tai_cap=cfg.tai_cap, profile=cfg.profile,
+                migi_rounds=cfg.migi_rounds, ligu=cfg.ligu,
+                hand_size=cfg.hand_size,
+                hk_min_faan=cfg.hk_min_faan, hk_max_faan=cfg.hk_max_faan,
+                hk_scoring=cfg.hk_scoring, hk_min_points=cfg.hk_min_points,
+                hk_custom_points=cfg.hk_custom_points,
+                hk_flowers=cfg.hk_flowers, hk_closed_faan=cfg.hk_closed_faan,
+            ),
         )
         self.status = "IN_GAME"
         await self._broadcast("ROOM_STATE", self.public())
@@ -295,11 +356,15 @@ class Room:
 
     async def _new_hand(self) -> None:
         assert self.match is not None
+        self.result_confirmed.clear()
+        self.result_deadline = None
+        self.renewal_open = False
+        self.round_result = None
         if self.scenario is not None and self.match.hands_played == 0:
             from ai.explainability.analysis import _replay_to
 
             # practice scenario: play on from a recorded self-play position (one hand only)
-            self.game = _replay_to(self.scenario["seed"], self.scenario["step"])
+            self.game = _replay_to(self.scenario["seed"], self.scenario["step"], self.match.rules)
             self.match.dealer = self.game.dealer
         else:
             self.hand_seed = self.rng.randrange(2**62)
@@ -308,13 +373,19 @@ class Room:
         self.actions = []
         self.hand_started_at = time.time()
         self.version += 1
+        wall_total = (136 if self.match.rules.hand_size == 13
+                      and not self.match.rules.hk_flowers else 144)
+        dice, break_seat, break_stack = opening_roll(self.game.seed, self.game.dealer, wall_total)
         for seat in range(4):
             await self._send_seat(seat, "DEAL", {
                 "hand": list(self.game.hands[seat]), "flowers": list(self.game.flowers[seat]),
+                "dice": list(dice), "break_seat": break_seat, "break_stack": break_stack,
+                "wall_total": wall_total,
             })
         await self._after_change([])
 
     async def handle(self, seat: int, msg: dict[str, Any]) -> None:
+        seat = self.seat_alias[seat]
         kind = msg.get("type")
         payload = msg.get("payload")
         if not isinstance(payload, dict):  # e.g. a bare string: treat as no payload
@@ -331,6 +402,20 @@ class Room:
                 text = clean_text(str(payload.get("message", "")))
                 if text:
                     await self._broadcast("CHAT", {"seat": seat, "message": text})
+            elif kind == "VOICE":
+                data = payload.get("data")
+                mime = payload.get("mime")
+                duration = payload.get("duration_ms")
+                if (mime in {"audio/webm", "audio/mp4", "audio/ogg"}
+                        and isinstance(data, str) and len(data) <= 140000
+                        and isinstance(duration, int) and 0 < duration <= 12000):
+                    try:
+                        decoded = base64.b64decode(data, validate=True)
+                    except (ValueError, binascii.Error):
+                        decoded = b""
+                    if 0 < len(decoded) <= 100000:
+                        await self._broadcast("VOICE", {"seat": seat, "data": data,
+                                                        "mime": mime, "duration_ms": duration})
             elif kind == "ACTION":
                 await self._human_action(seat, payload)
             elif kind == "EXTEND_TIME":
@@ -342,6 +427,26 @@ class Room:
                     await self._send_seat(seat, "ACTION_REQUEST", self._request(seat))
             elif kind == "READY":
                 await self._sync_one(seat, None)
+            elif kind == "CONFIRM_RESULT":
+                if self.status == "ROUND_END" and self.seats[seat] is not None \
+                        and not self.seats[seat].is_bot \
+                        and (not self.match or not self.match.finished or self.renewal_open):
+                    if seat not in self.result_confirmed:
+                        self.result_confirmed.add(seat)
+                        self._persist()
+                        await self._broadcast("RESULT_CONFIRMATIONS", self._result_wait())
+                    if self._required_confirmations() <= self.result_confirmed:
+                        await self._advance_hand_locked()
+            elif kind == "REMATCH":
+                if (self.kind == "PRIVATE" and self.status == "ROUND_END"
+                        and self.match is not None and self.match.finished
+                        and seat == self.host_seat and not self.renewal_open):
+                    self.renewal_open = True
+                    self.result_confirmed.add(seat)
+                    self._persist()
+                    await self._broadcast("RESULT_CONFIRMATIONS", self._result_wait())
+                    if self._required_confirmations() <= self.result_confirmed:
+                        await self._advance_hand_locked()
             elif kind == "HINT_REQUEST":
                 await self._hint(seat)
             else:
@@ -569,16 +674,18 @@ class Room:
         result = g.result
         METRICS.hand_finished(str(result["kind"]))
         if result["kind"] == "HU":
-            await self._broadcast("WIN_DECLARED", {
+            payload = {
                 "winner": result["winner"], "loser": result.get("loser"),
                 "hand": result["hand"], "melds": result["melds"], "flowers": result["flowers"],
                 "win_tile": result["win_tile"], "self_draw": result["self_draw"],
                 "flower_win": result["flower_win"],
                 "tai_breakdown": result["tai_breakdown"], "dealer_tai": result["dealer_tai"],
                 "tai_by_payer": result["tai_by_payer"], "payments": result["payments"],
-            })
+            }
+            self.round_result = ("WIN_DECLARED", payload)
         else:
-            await self._broadcast("ROUND_DRAW", draw_summary(g))
+            self.round_result = ("ROUND_DRAW", draw_summary(g))
+        await self._broadcast(*self.round_result)
         for target, seat in self._audience():
             await self._send(target, "STATE_UPDATE", masked_state(g, seat))
         await self._publish_view()
@@ -595,6 +702,15 @@ class Room:
             else:  # the result screen links to the replay only once it can be opened
                 await self._broadcast("HAND_SAVED", {"game_id": g.game_id})
         self.match = finish_hand(m, g)
+        self.score_history.append({
+            "hand": len(self.score_history) + 1,
+            "round_wind": m.round_wind, "dealer": m.dealer,
+            "kind": result["kind"], "winner": result.get("winner"),
+            "payments": list(result.get("payments") or [0] * 4),
+            "before": list(m.scores), "after": list(self.match.scores),
+            "names": [st.name if st else "" for st in self.seats],
+            "game_id": g.game_id,
+        })
         if self.scenario is not None:
             self.match.finished = True  # practice scenarios are a single hand
         if self.progress_hook is not None:
@@ -606,10 +722,10 @@ class Room:
                 updates = {}
             for seat, events in updates.items():
                 await self._send_seat(seat, "PROGRESS", {"events": events})
-        await self._broadcast("ROOM_STATE", self.public())
         if self.match.finished:
-            self.status = "GAME_END"
+            self.status = "ROUND_END" if self.kind == "PRIVATE" else "GAME_END"
             METRICS.match_finished()
+            await self._broadcast("ROOM_STATE", self.public())
             await self._broadcast("GAME_END", {
                 "final_scores": self.match.scores, "ranks": ranks(self.match.scores),
             })
@@ -618,26 +734,87 @@ class Room:
                     await asyncio.to_thread(self.match_end_hook, self, list(self.match.scores))
                 except Exception:
                     log.exception("match end hook failed for room %s", self.id)
-            self._close_agents()
+            if self.kind == "PRIVATE":
+                self.result_confirmed = {i for i, st in enumerate(self.seats) if st and st.is_bot}
+                self.renewal_open = False
+                await self._broadcast("NEXT_HAND_IN", self._result_wait())
+            else:
+                self._close_agents()
             self._persist()
             return
         self.status = "ROUND_END"
+        self.result_confirmed = {i for i, st in enumerate(self.seats) if st and st.is_bot}
+        self.result_deadline = (None if self.kind == "PRIVATE" else time.time()
+                                + self.config.next_hand_delay)
         self._persist()
-        await self._broadcast("NEXT_HAND_IN", {"seconds": self.config.next_hand_delay})
-        self._spawn(self._next_hand_later(self.version))
+        await self._broadcast("ROOM_STATE", self.public())
+        await self._broadcast("NEXT_HAND_IN", self._result_wait())
+        if self.result_deadline is not None:
+            self._spawn(self._next_hand_later(self.version))
+
+    def _required_confirmations(self) -> set[int]:
+        return {i for i, st in enumerate(self.seats) if st and not st.is_bot}
+
+    def _result_wait(self) -> dict[str, Any]:
+        return {
+            "seconds": (None if self.result_deadline is None else
+                        max(0.0, self.result_deadline - time.time())),
+            "required": sorted(self._required_confirmations()),
+            "confirmed": sorted(self.result_confirmed & self._required_confirmations()),
+            "is_final": bool(self.match and self.match.finished),
+            "renewal_open": self.renewal_open,
+            "host_seat": self.host_seat,
+            "rounds": self.config.rounds,
+        }
 
     async def _next_hand_later(self, version: int) -> None:
-        await asyncio.sleep(self.config.next_hand_delay)
+        await asyncio.sleep(max(0.0, (self.result_deadline or time.time()) - time.time()))
         async with self.lock:
             if self.version != version or self.status != "ROUND_END":
                 return
-            assert self.match is not None
-            self.status = "IN_GAME"
-            await self._broadcast("NEXT_ROUND", {
-                "dealer": self.match.dealer, "dealer_streak": self.match.dealer_streak,
-                "round_wind": self.match.round_wind,
-            })
-            await self._new_hand()
+            await self._advance_hand_locked()
+
+    async def _advance_hand_locked(self) -> None:
+        assert self.match is not None
+        if self.match.finished:
+            scores = list(self.match.scores)
+            self.match = new_match(first_dealer=self.rng.randrange(4),
+                                   rounds=self.config.rounds, rules=self.match.rules)
+            self.match.scores = scores
+            await self._draw_seats_locked()
+            await self._broadcast("ROOM_STATE", self.public())
+        self.status = "IN_GAME"
+        await self._broadcast("NEXT_ROUND", {
+            "dealer": self.match.dealer, "dealer_streak": self.match.dealer_streak,
+            "round_wind": self.match.round_wind,
+        })
+        await self._new_hand()
+
+    async def _draw_seats_locked(self, dealer: int | None = None) -> None:
+        """Draw positions at each new East round; tickets and scores follow people."""
+        order = list(range(4))
+        self.rng.shuffle(order)
+        old_to_new = {old: new for new, old in enumerate(order)}
+        self.seats = [self.seats[old] for old in order]
+        for new, st in enumerate(self.seats):
+            if st is not None:
+                st.index = new
+        self.config.bot_levels = [self.config.bot_levels[old] for old in order]
+        self.seat_alias = [old_to_new[current] for current in self.seat_alias]
+        if self.host_seat is not None:
+            self.host_seat = old_to_new[self.host_seat]
+        if self.match is not None:
+            self.match.scores = [self.match.scores[old] for old in order]
+        for st in self.seats:
+            if st is not None:
+                for ws in st.sockets:
+                    await self._send(ws, "JOINED", {"seat": st.index,
+                                                     "room_code": self.code,
+                                                     "room": self.public()})
+        await self._broadcast("SEAT_DRAW", {
+            "names": [st.name if st else "" for st in self.seats],
+            "dealer": dealer if dealer is not None else self.match.dealer if self.match else 0,
+        })
 
     # ------------------------------------------------------------ messaging
     def _audience(self) -> list[tuple[Socket, int | None]]:
@@ -693,6 +870,9 @@ class Room:
     def snapshot(self) -> dict[str, Any]:
         return {
             "id": self.id, "code": self.code, "kind": self.kind, "host_id": self.host_id,
+            "host_seat": self.host_seat, "renewal_open": self.renewal_open,
+            "score_history": self.score_history,
+            "seat_alias": self.seat_alias,
             "status": self.status, "config": asdict(self.config),
             "seats": [None if s is None else {
                 "index": s.index, "user_id": s.user_id, "name": s.name,
@@ -702,6 +882,9 @@ class Room:
             "match": None if self.match is None else asdict(self.match),
             "hand_seed": self.hand_seed, "actions": list(self.actions),
             "game_id": self.game.game_id if self.game is not None else None,
+            "result_confirmed": sorted(self.result_confirmed),
+            "result_deadline": self.result_deadline,
+            "round_result": self.round_result,
             "public": self.public(),
             "quick_ratings": list(self.quick_ratings),
         }
@@ -734,18 +917,32 @@ class Room:
         from engine.score import ScoringRules as Rules
 
         self.status = snap["status"]
+        self.host_seat = snap.get("host_seat")
+        self.renewal_open = bool(snap.get("renewal_open", False))
+        self.score_history = list(snap.get("score_history") or [])
+        self.seat_alias = list(snap.get("seat_alias") or [0, 1, 2, 3])
         now = time.time()
         for raw in snap["seats"]:
             if raw is None or raw["bot_level"] is not None:
+                if raw is not None and self.seats[raw["index"]] is not None:
+                    self.seats[raw["index"]].name = raw["name"]
                 continue  # bots were recreated from config.bot_levels
             self.seats[raw["index"]] = Seat(
                 raw["index"], user_id=raw["user_id"], name=raw["name"],
                 extension_used=raw["extension_used"], hints_used=raw["hints_used"],
                 disconnected_at=now if self.status in ("IN_GAME", "ROUND_END") else None)
+        if self.kind == "PRIVATE" and self.host_seat is None:
+            self.host_seat = next((st.index for st in self.seats if st is not None
+                                   and not st.is_bot and (self.host_id is None
+                                                          or st.user_id == self.host_id)), None)
         m = snap["match"]
         if m is not None:
             self.match = MatchState(**{**m, "rules": Rules(**m["rules"])})
         self.hand_seed = snap["hand_seed"]
+        self.result_confirmed = set(snap.get("result_confirmed") or [])
+        self.result_deadline = snap.get("result_deadline")
+        raw_result = snap.get("round_result")
+        self.round_result = (raw_result[0], raw_result[1]) if raw_result else None
         self.quick_ratings = list(snap.get("quick_ratings") or [])
         if self.status == "IN_GAME" and self.match is not None and self.hand_seed is not None:
             g = start_hand(self.match, seed=self.hand_seed)
@@ -764,7 +961,8 @@ class Room:
                 if st is not None and st.disconnected_at is not None:
                     self._spawn(self._takeover_after_grace(st.index, st.disconnected_at))
             if self.status == "ROUND_END":
-                self._spawn(self._next_hand_later(self.version))
+                if self.result_deadline is not None:
+                    self._spawn(self._next_hand_later(self.version))
             elif self.status == "IN_GAME" and self.game is not None:
                 if self.game.phase is Phase.ENDED:
                     await self._hand_finished()
@@ -787,6 +985,13 @@ class Room:
                 await self._send(t, "STATE_UPDATE", masked_state(self.game, seat))
                 if seat is not None and seat in acting_players(self.game):
                     await self._send(t, "ACTION_REQUEST", self._request(seat))
+            if self.status == "ROUND_END" and self.round_result is not None:
+                await self._send(t, *self.round_result)
+                if self.match is not None and self.match.finished:
+                    await self._send(t, "GAME_END", {
+                        "final_scores": self.match.scores, "ranks": ranks(self.match.scores),
+                    })
+                await self._send(t, "NEXT_HAND_IN", self._result_wait())
 
     def _close_agents(self) -> None:
         for st in self.seats:
@@ -844,12 +1049,28 @@ class RoomManager:
         rid = self.by_code.get(code.upper())
         return self.rooms.get(rid) if rid else None
 
-    def find_quick(self, rating: float = 1500.0) -> Room | None:
+    def find_quick(self, rating: float = 1500.0, hand_size: int = 16,
+                   config: RoomConfig | None = None) -> Room | None:
         """A waiting quick-match room whose players average within ±QUICK_RATING_RANGE of
         `rating` (the closest one); None means open a new room."""
         best: tuple[float, Room] | None = None
         for r in self.rooms.values():
-            if r.kind != "QUICK" or r.status != "WAITING" or all(s is not None for s in r.seats):
+            if (r.kind != "QUICK" or r.status != "WAITING"
+                    or r.config.hand_size != hand_size or all(s is not None for s in r.seats)):
+                continue
+            if config is not None and hand_size == 13 and any(
+                (tuple(getattr(r.config, key)) if key == "hk_custom_points"
+                 else getattr(r.config, key)) != getattr(config, key) for key in (
+                    "hk_min_faan", "hk_max_faan", "hk_scoring", "hk_min_points",
+                    "hk_custom_points", "hk_flowers", "hk_closed_faan"
+                )
+            ):
+                continue
+            if config is not None and hand_size == 16 and any(
+                getattr(r.config, key) != getattr(config, key) for key in (
+                    "base_points", "tai_points", "migi_rounds", "ligu"
+                )
+            ):
                 continue
             avg = sum(r.quick_ratings) / len(r.quick_ratings) if r.quick_ratings else rating
             gap = abs(avg - rating)

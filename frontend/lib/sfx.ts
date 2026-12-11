@@ -117,6 +117,10 @@ export const sfx = {
   coin: () => { tone(1568, 0.08, { type: "square", gain: 0.06 }); tone(2093, 0.18, { type: "square", gain: 0.06, at: 0.07 }); },
   levelUp: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.2, { type: "triangle", gain: 0.12, at: i * 0.08 })),
   tick: () => tone(1200, 0.04, { type: "sine", gain: 0.08 }),
+  chiTick: () => {
+    tone(1650, 0.07, { type: "triangle", gain: 0.13 });
+    tone(2200, 0.09, { type: "triangle", gain: 0.11, at: 0.07 });
+  },
   error: () => tone(180, 0.18, { type: "sawtooth", gain: 0.08, slide: 120 }),
   whoosh: () => clack(600, 0.25, 0.4),
 };

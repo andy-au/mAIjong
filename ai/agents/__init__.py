@@ -31,13 +31,17 @@ LEVEL5_PARAMS = RuleParams(w_shanten=9.7702, w_live=0.1157, honor_discard=0.0273
 LEVEL_NAMES = {1: "初學", 2: "入門", 3: "普通", 4: "進階", 5: "高手"}
 
 
-def create_agent(level: int, seed: int | None = None) -> Agent:
+def create_agent(level: int, seed: int | None = None, *, hand_size: int = 16) -> Agent:
     """Lv1 random; Lv2-3 rule-based; Lv4 DQN and Lv5 PPO when a checkpoint exists
     (checkpoints/dqn_latest.pt, checkpoints/ppo_latest.pt), otherwise a low-temperature
     rule agent."""
     if level <= 1:
-        return RandomAgent(seed)
+        return RandomAgent(seed, take_wins=hand_size == 13)
     temperature = LEVEL_TEMPERATURE.get(level, 1.5)
+    if hand_size == 13:
+        # Existing neural checkpoints were trained on five-meld hands.  Use the
+        # four-meld rule agent until dedicated Hong Kong checkpoints exist.
+        return RuleAgent(0.0 if level == 5 else temperature, seed)
     if level >= 4:
         try:
             from ai.agents.neural_agent import (

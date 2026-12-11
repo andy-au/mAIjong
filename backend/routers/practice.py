@@ -23,6 +23,7 @@ from engine import tiles
 from engine.actions import Action, ActionType
 from engine.game import GameState, Phase, acting_players, apply_action, get_legal_actions
 from engine.hand import meld_counts
+from engine.score import ScoringRules
 from engine.shanten import shanten
 from engine.wall import WALL_RESERVE
 
@@ -30,6 +31,13 @@ router = APIRouter(prefix="/practice", tags=["practice"])
 TOKEN_TTL = timedelta(hours=3)
 SCENARIOS_PATH = Path(__file__).resolve().parent.parent / "data" / "scenarios.json"
 DEFENSE_TURNS = 5
+DEFENSE_RULES = ScoringRules(migi_rounds=2)
+# Generated from actual MIGI play: seat 1 calls MIGI, then seat 2 must defend.
+DEFENSE_POSITIONS = [
+    (1727971462, 2, 2), (1727971462, 3, 3), (1727971462, 5, 0),
+    (1727971462, 9, 2), (1727971462, 10, 3), (1727971462, 11, 0),
+    (1727971462, 13, 2), (1727971462, 14, 3),
+]
 
 
 def _token(payload: dict[str, Any]) -> str:
@@ -99,26 +107,8 @@ def speed_discard(body: DiscardIn) -> dict[str, Any]:
 
 
 def _find_defense(rng: random.Random) -> tuple[int, int, int]:
-    """(seed, step, seat): an opponent has declared ready, the seat is not tenpai and
-    must discard, with enough wall left for several turns."""
-    from engine.game import new_game
-
-    for _ in range(300):
-        seed = rng.randrange(2**31)
-        agents = [RuleAgent(0.0, seed * 4 + i) for i in range(4)]
-        s = new_game(seed=seed)
-        step = 0
-        while s.phase is not Phase.ENDED and step < 500:
-            p = acting_players(s)[0]
-            if (s.phase is Phase.DISCARD and not s.declared_ting[p]
-                    and any(s.declared_ting[q] for q in range(4) if q != p)
-                    and s.drawable() > 20
-                    and shanten(tiles.to_counts(s.hands[p]), len(s.melds[p]),
-                                         meld_counts(s.melds[p])) >= 1):
-                return seed, step, p
-            s, _ = apply_action(s, p, agents[p].act(s, p, get_legal_actions(s, p)))
-            step += 1
-    raise HTTPException(503, "暫時找不到合適的防守局面，請再試一次")
+    """Pick a replayed position where another player has legally called MIGI."""
+    return rng.choice(DEFENSE_POSITIONS)
 
 
 def _advance_others(s: GameState, seat: int, agents: list[RuleAgent]) -> GameState:
@@ -135,7 +125,7 @@ def _advance_others(s: GameState, seat: int, agents: list[RuleAgent]) -> GameSta
 
 
 def _defense_state(seed: int, step: int, seat: int, discards: list[int]) -> dict[str, Any]:
-    s = _replay_to(seed, step)
+    s = _replay_to(seed, step, DEFENSE_RULES)
     agents = [RuleAgent(0.0, seed * 4 + i + 1000) for i in range(4)]
     survived = 0
     for d in discards:
@@ -217,7 +207,10 @@ async def play_scenario(scenario_id: str, request: Request) -> dict[str, Any]:
     seat = int(sc["seat"])
     bots: list[int | None] = [3, 3, 3, 3]
     bots[seat] = None
-    cfg = RoomConfig(time_limit=None, rounds=1, bot_levels=bots, next_hand_delay=0)
+    cfg = RoomConfig(
+        time_limit=None, rounds=1, bot_levels=bots, next_hand_delay=0,
+        migi_rounds=2 if sc["category"] == "defense" else 0,
+    )
     from backend.models import new_id
 
     room = manager.create(new_id(), "PRACTICE", cfg, None)

@@ -30,7 +30,7 @@ function describeLegal(legal: Action[], phase: GameView["phase"]): string {
     else if (ACTION_WORDS[a.action_type]) words.add(translate(ACTION_WORDS[a.action_type]!));
   }
   if (legal.some((a) => a.action_type === "DISCARD")) words.add(translate("打牌"));
-  if (legal.some((a) => a.action_type === "TING")) words.add(translate("宣告聽牌"));
+  if (legal.some((a) => a.action_type === "TING")) words.add(translate("MIGI"));
   return [...words].join(translate("、"));
 }
 
@@ -39,7 +39,7 @@ const typing = (el: EventTarget | null) =>
 
 /**
  * Keyboard play for the table (SPEC P11-5):
- * ← → choose a tile, Enter / Space discard it, T discard and declare ready,
+ * ← → choose a tile, Enter / Space discard it, T discard and call MIGI,
  * H win, P pon, K kong, C chi (repeat to cycle), X or Esc pass, ? hint.
  */
 export function useTableKeys() {
@@ -142,6 +142,7 @@ export function HandList() {
   const selected = useGame((s) => s.selected);
   const select = useGame((s) => s.select);
   const act = useGame((s) => s.act);
+  const migiEnabled = useGame((s) => (s.room?.config.migi_rounds ?? 0) > 0);
   const t = useT();
   const order = useMemo(() => (view ? handOrder(view, seat) : []), [view, seat]);
   // the store selects a tile kind; like the canvas, mark only its first copy in the hand
@@ -153,7 +154,9 @@ export function HandList() {
     <section aria-label={t("你的手牌")}
       className="sr-only focus-within:not-sr-only focus-within:absolute focus-within:top-2 focus-within:left-2 focus-within:z-30 focus-within:max-w-[90%] focus-within:rounded-md focus-within:bg-felt-deep focus-within:p-3 focus-within:shadow-lg">
       <p className="mb-2 text-sm text-mist">
-        {t("鍵盤：← → 選牌、Enter 打出、T 打出並聽牌、H 胡、P 碰、K 槓、C 吃、X 過、? 提示")}
+        {t(migiEnabled
+          ? "鍵盤：← → 選牌、Enter 打出、T 喊 MIGI、H 胡、P 碰、K 槓、C 吃、X 過、? 提示"
+          : "鍵盤：← → 選牌、Enter 打出、H 胡、P 碰、K 槓、C 吃、X 過、? 提示")}
       </p>
       <ul className="flex flex-wrap gap-1">
         {order.map((tile, i) => {

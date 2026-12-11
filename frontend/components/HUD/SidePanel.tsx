@@ -8,6 +8,7 @@ export function SidePanel({ names }: { names: string[] }) {
   const log = useGame((s) => s.log);
   const chat = useGame((s) => s.chat);
   const sendChat = useGame((s) => s.sendChat);
+  const setVoicePlayingSeat = useGame((s) => s.setVoicePlayingSeat);
   const t = useT();
   const [tab, setTab] = useState<"log" | "chat">("log");
   const [text, setText] = useState("");
@@ -15,6 +16,7 @@ export function SidePanel({ names }: { names: string[] }) {
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
   }, [log, chat, tab]);
+  useEffect(() => () => setVoicePlayingSeat(null), [setVoicePlayingSeat]);
 
   return (
     <aside className="flex h-full flex-col rounded-xl border border-felt-line bg-felt-deep/80 text-sm">
@@ -30,12 +32,16 @@ export function SidePanel({ names }: { names: string[] }) {
         {tab === "log"
           ? log.map((l, i) => <p key={i} className="py-0.5 text-mist">{l}</p>)
           : chat.map((c, i) => (
-            <p key={i} className="py-0.5"><span className="text-mist">{t("{user}：", { user: names[c.seat] })}</span>{c.message}</p>
+            <div key={i} className="py-0.5"><span className="text-mist">{t("{user}：", { user: names[c.seat] })}</span>{c.audio && c.mime
+              ? <audio controls preload="none" className="mt-1 h-9 w-full" src={`data:${c.mime};base64,${c.audio}`} aria-label="語音訊息"
+                  onPlay={() => setVoicePlayingSeat(c.seat)} onPause={() => setVoicePlayingSeat(null)}
+                  onEnded={() => setVoicePlayingSeat(null)} />
+              : c.message}</div>
           ))}
         <div ref={endRef} />
       </div>
       {tab === "chat" && (
-        <form className="flex gap-2 border-t border-felt-line p-2" onSubmit={(e) => {
+        <form className="flex flex-wrap gap-2 border-t border-felt-line p-2" onSubmit={(e) => {
           e.preventDefault();
           sendChat(text);
           setText("");

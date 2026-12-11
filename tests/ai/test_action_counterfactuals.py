@@ -3,13 +3,18 @@ import random
 import numpy as np
 
 from ai.agents import LEVEL5_PARAMS, RuleAgent
+from engine import tiles
 from engine.actions import Action, ActionType, encode_action
 from engine.game import Phase, acting_players, apply_action, get_legal_actions, new_game
+from engine.score import ScoringRules
 from research.action_counterfactuals import action_candidates, label_actions
 
 
 def ting_decision():
-    state = new_game(seed=0)
+    state = new_game(seed=0, rules=ScoringRules(migi_rounds=2))
+    state.hands[0] = sorted(tiles.parse("123m 456m 789m 111p 57s 東東 9p"))
+    state.last_draw = tiles.parse("9p")[0]
+    state.n_discards = [0] * 4
     agents = [RuleAgent(0.0, p, params=LEVEL5_PARAMS) for p in range(4)]
     while state.phase is not Phase.ENDED:
         seat = acting_players(state)[0]

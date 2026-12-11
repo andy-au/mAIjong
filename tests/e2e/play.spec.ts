@@ -154,7 +154,7 @@ test("missing pages say what is missing and lead back", async ({ page }) => {
   }
   await page.goto("/no-such-page");
   await page.getByRole("link", { name: "回大廳" }).click();
-  await expect(page.getByRole("heading", { name: "快速配對" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "用房間碼加入" })).toBeVisible();
   expect(annotationCalls).toEqual([]);  // notes are only fetched for replays that exist
 });
 
@@ -247,7 +247,7 @@ test.describe("phone screen", () => {
   test("lobby and table fit without sideways scrolling", async ({ page }) => {
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "快速配對" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "用房間碼加入" })).toBeVisible();
     await page.waitForTimeout(1500);
     expect(await overflow()).toBeLessThanOrEqual(1);
     await page.getByRole("button", { name: "開桌" }).click();

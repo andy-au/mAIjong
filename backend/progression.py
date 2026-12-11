@@ -66,7 +66,7 @@ MISSION_POOL = [
     MissionDef("wins", "胡牌 2 次", 2, 150),
     MissionDef("self_draw", "自摸 1 次", 1, 150),
     MissionDef("big_win", "胡 5 台以上 1 次", 1, 200),
-    MissionDef("ting", "宣告聽牌 3 次", 3, 120),
+    MissionDef("ting", "喊 MIGI 3 次", 3, 120),
     MissionDef("match", "打完一場", 1, 120),
     MissionDef("first", "拿下第一名 1 次", 1, 250),
 ]

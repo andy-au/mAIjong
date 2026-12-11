@@ -67,8 +67,9 @@ def test_room_survives_a_restart():
         first = RoomManager(store=make_store(server))
         room = first.create("room1", "PRIVATE", RoomConfig(**FAST, bot_levels=[None, 2, 2, 2]),
                             None, "ABC123")
-        seat = room.join(None, "我")
+        ticket_seat = room.join(None, "我")
         await room.start()
+        seat = room.seat_alias[ticket_seat]
         # play a few of the human's turns so the hand has a history
         for _ in range(3):
             await _wait_for_human(room, seat)
@@ -90,6 +91,7 @@ def test_room_survives_a_restart():
         assert masked_state(back.game, None) == before
         assert [list(h) for h in back.game.hands] == hands_before
         assert back.seats[seat].name == "我" and back.seats[seat].disconnected_at is not None
+        assert back.seat_alias[ticket_seat] == seat
         assert all(back.seats[i].is_bot for i in range(4) if i != seat)
         # the restored table keeps playing: the human's request is still pending
         assert seat in acting_players(back.game)

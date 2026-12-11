@@ -62,7 +62,11 @@ def test_batched_client_plays_a_whole_match(client):
             batched = batched or frame["type"] == "BATCH"
             messages += len(batch)
             for msg in batch:
-                if msg["type"] == "GAME_END":
+                if msg["type"] == "JOINED":
+                    seat = msg["payload"]["seat"]
+                elif msg["type"] == "NEXT_HAND_IN" and not msg["payload"].get("is_final"):
+                    ws.send_json({"type": "CONFIRM_RESULT"})
+                elif msg["type"] == "GAME_END":
                     done = True
                 elif msg["type"] == "ACTION_REQUEST" and msg["payload"]["player"] == seat:
                     legal = msg["payload"]["legal_actions"]

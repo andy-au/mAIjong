@@ -11,11 +11,11 @@ export function actionLabel(id: number): string {
   if (id === 71) return translate("吃（高）");
   if (id === 72) return translate("胡");
   if (id === 73) return translate("過");
-  return translate("打 {tile} 並聽牌", { tile: tileName(id - 74) });
+  return translate("打 {tile} 並喊 MIGI", { tile: tileName(id - 74) });
 }
 
 const TYPE_LABEL: Record<string, string> = {
-  DISCARD: "打出", TING: "打出並宣告聽牌", PON: "碰", KONG: "槓", HU: "胡",
+  DISCARD: "打出", TING: "打出並喊 MIGI", PON: "碰", KONG: "槓", HU: "胡",
   PASS: "過", CHI_LOW: "吃", CHI_MID: "吃", CHI_HIGH: "吃",
 };
 

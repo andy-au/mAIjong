@@ -43,6 +43,8 @@ export function WaitingRoom({ room, seat }: { room: RoomInfo; seat: number | nul
       <header className="flex justify-end"><PlayerBar compact /></header>
       <section className="panel mt-8 animate-pop-in p-6 sm:p-8">
         <h1 className="font-display text-5xl font-black">{quick ? t("配對中…") : t("等待開局")}</h1>
+        <p className="mt-2 font-bold text-gold">{room.config.hand_size === 13
+          ? t("香港十三張・{min} 番起糊", { min: room.config.hk_min_faan }) : t("台灣十六張・台數制")}</p>
         <p className="mt-2 text-mist">
           {quick
             ? left !== null && left > 0
@@ -65,6 +67,31 @@ export function WaitingRoom({ room, seat }: { room: RoomInfo; seat: number | nul
           }}>
             {copied ? t("已複製連結") : t("複製邀請連結")}
           </GameButton>
+        </div>}
+        {room.config.hand_size === 13 ?
+          <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-3 text-sm text-ivory-dim">
+            <span className="font-bold text-ivory">{t("港牌設定")}</span>
+            <p className="mt-1">{t("{min} 番起糊・{max} 番封頂・{mode}", {
+              min: room.config.hk_min_faan, max: room.config.hk_max_faan,
+              mode: t(room.config.hk_scoring === "half" ? "半辣" : room.config.hk_scoring === "full" ? "全辣" : "自訂逐番分數"),
+            })}</p>
+            <p>{t("花牌：{flowers}・門清番：{closed}", {
+              flowers: t(room.config.hk_flowers ? "開啟" : "關閉"),
+              closed: t(room.config.hk_closed_faan ? "開啟" : "關閉"),
+            })}</p>
+            {room.config.hk_scoring === "custom" ? <p>{t("各番分數：{points}", {
+              points: room.config.hk_custom_points.slice(room.config.hk_min_faan - 1, room.config.hk_max_faan)
+                .map((points, i) => `${i + room.config.hk_min_faan}→${points}`).join("、"),
+            })}</p> : <p>{t("起糊每家 {n} 分", { n: room.config.hk_min_points })}</p>}
+          </div> : !quick && <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-3 text-sm text-ivory-dim">
+          <span className="font-bold text-ivory">{t("台牌設定")}</span>
+          <p className="mt-1">{t("底分 {base}・每台 {tai} 分", {
+            base: room.config.base_points, tai: room.config.tai_points,
+          })}</p>
+          <p>{t("MIGI：{mode}・嚦咕：{ligu}", {
+            mode: t(room.config.migi_rounds === 1 ? "頭圈" : room.config.migi_rounds === 2 ? "頭二圈" : "關閉"),
+            ligu: t(room.config.ligu ? "開啟" : "關閉"),
+          })}</p>
         </div>}
         <ul className="mt-6 grid gap-3 sm:grid-cols-2">
           {room.seats.map((s, i) => (

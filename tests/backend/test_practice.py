@@ -1,3 +1,5 @@
+from ai.explainability.analysis import _replay_to
+from backend.routers.practice import DEFENSE_RULES, load_scenarios
 from engine import tiles
 from engine.shanten import shanten_after_discards
 from tests.backend.test_rooms_ws import play_until_game_end
@@ -36,6 +38,28 @@ def test_defense_drill_runs_to_an_outcome(client):
     assert r["done"] or r["survived"] >= 1
     if r["done"]:
         assert r["success"] != r["dealt_in"]
+
+
+def test_defense_scenarios_replay_legal_migi_positions():
+    for scenario in load_scenarios():
+        if scenario["category"] != "defense":
+            continue
+        game = _replay_to(scenario["seed"], scenario["step"], DEFENSE_RULES)
+        seat = scenario["seat"]
+        assert game.turn == seat
+        assert not game.declared_ting[seat]
+        assert any(game.migi[p] for p in range(4) if p != seat)
+
+
+def test_defense_scenario_starts_with_migi_enabled(client):
+    scenario = next(s for s in load_scenarios() if s["category"] == "defense")
+    response = client.post(f"/api/v1/practice/scenarios/{scenario['id']}/play")
+    assert response.status_code == 200
+    room_info = response.json()["room"]
+    assert room_info["config"]["migi_rounds"] == 2
+    room = client.app.state.rooms.get(room_info["room_id"])
+    assert room is not None and room.game is not None
+    assert any(room.game.migi[p] for p in range(4) if p != scenario["seat"])
 
 
 def test_scenarios_catalogue_and_play(client):

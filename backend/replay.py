@@ -26,11 +26,11 @@ def _header(records: list[dict[str, Any]]) -> tuple[dict[str, Any], list[list[in
 
 def _start(meta: dict[str, Any]) -> GameState:
     """The position the recorded actions start from."""
+    rules = ScoringRules(**meta["rules"]) if meta.get("rules") else ScoringRules()
     if meta.get("scenario"):
         from ai.explainability.analysis import _replay_to
 
-        return _replay_to(int(meta["scenario"]["seed"]), int(meta["scenario"]["step"]))
-    rules = ScoringRules(**meta["rules"]) if meta.get("rules") else ScoringRules()
+        return _replay_to(int(meta["scenario"]["seed"]), int(meta["scenario"]["step"]), rules)
     return new_game(
         int(meta["seed"]), dealer=meta["dealer"], round_wind=meta["round_wind"],
         dealer_streak=meta["dealer_streak"], scores=meta.get("scores_before"), rules=rules,

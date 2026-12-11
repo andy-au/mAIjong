@@ -14,6 +14,7 @@ from engine.game import (
     new_game,
 )
 from engine.hand import Meld, MeldType
+from engine.score import ScoringRules
 
 P = tiles.parse
 A = ActionType
@@ -173,6 +174,7 @@ def test_concealed_kong_replacement_win_is_kong_flower():  # E05 / T37
 
 def test_declared_ting_only_discards_drawn_tile():  # E15
     s = build([TENPAI_6S + " 北", FILLER[:16], FILLER[:16], FILLER[:16]], wall="南西北中發白")
+    s.rules = ScoringRules(migi_rounds=2)
     s = act(s, 0, A.TING, "北")
     assert s.declared_ting[0] and s.earth_ting[0] is False  # not first discard
     # everyone passes / draws until seat 0 again

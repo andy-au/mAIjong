@@ -9,6 +9,7 @@ import { type Annotation, ApiError, apiUrl, authToken, games, type GameSummary, 
 import { actionLabel, describeAction } from "@/lib/actions";
 import { localName, taiName, useT } from "@/lib/i18n";
 import { MissingState } from "@/components/Game/MissingState";
+import { QueLongLogo } from "@/components/Game/QueLongLogo";
 import { windName } from "@/lib/tiles";
 
 const TableCanvas = dynamic(() => import("@/components/Board/TableCanvas").then((m) => m.TableCanvas), { ssr: false });
@@ -87,7 +88,7 @@ export default function ReplayPage() {
   return (
     <main className="flex h-dvh flex-col">
       <header className="flex flex-wrap items-center gap-4 border-b border-felt-line px-4 py-2 text-sm">
-        <Link href="/" className="font-display text-xl">{t("麥醬")}</Link>
+        <Link href="/" aria-label="雀龍 Powered by 麥缯"><QueLongLogo size="nav" poweredBy="麥缯" /></Link>
         <span className="text-mist">
           {t("錄影・{wind}風圈第 {n} 手", { wind: windName(game?.round_wind ?? 0), n: (game?.hand_index ?? 0) + 1 })}
           {frame.view.dealer_streak > 0 && <span className="ml-1 text-gold">{t("連 {n}", { n: frame.view.dealer_streak })}</span>}

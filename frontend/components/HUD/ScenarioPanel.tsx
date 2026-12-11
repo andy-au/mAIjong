@@ -17,7 +17,7 @@ import { useGame } from "@/store/gameStore";
 const VERDICT = { best: "最佳選擇", good: "不錯的選擇", worse: "還有更好的打法" } as const;
 const ACTION_WORD: Record<string, string> = {
   PON: "碰", KONG: "槓", HU: "胡", PASS: "過", CHI_LOW: "吃", CHI_MID: "吃", CHI_HIGH: "吃",
-  DISCARD: "打出", TING: "打出並宣告聽牌",
+  DISCARD: "打出", TING: "打出並喊 MIGI",
 };
 
 function useScenarioNav(info: ScenarioInfo) {

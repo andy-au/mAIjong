@@ -59,3 +59,12 @@ Fonts
 -----
 Noto Sans TC: SIL Open Font License 1.1 (self-hosted via Fontsource)
 LXGW WenKai TC: SIL Open Font License 1.1 (self-hosted via Fontsource)
+
+Tile photograph
+---------------
+frontend/public/tiles/mahjong-eg-macau.jpg is "Mahjong eg Macau.jpg" by Cangjie6,
+from https://commons.wikimedia.org/wiki/File:Mahjong_eg_Macau.jpg . It is licensed
+under Creative Commons Attribution-ShareAlike 4.0 International:
+https://creativecommons.org/licenses/by-sa/4.0/ . The original photograph is
+redistributed unmodified. The game displays cropped cells from the photograph as
+individual tile faces; those tile images remain subject to CC BY-SA 4.0.

@@ -99,20 +99,32 @@ PATTERNS: dict[str, Pattern] = {
         _p("T38", "海底撈月", CAT_SPECIAL, 1),
         _p("T39", "天聽", CAT_WAIT, 16),
         _p("T40", "河底撈魚", CAT_SPECIAL, 1),
+        _p("T41", "嚦咕嚦咕", CAT_SHAPE, 8),
+        _p("T42", "MIGI", CAT_WAIT, 8, ("T03", "T05")),
     )
 }
 
 #: id → Chinese name (kept for callers that only need the label).
 TAI_NAMES: dict[str, str] = {pid: p.name for pid, p in PATTERNS.items()}
+TAI_NAMES.update({
+    "H01": "平糊", "H02": "正花", "H03": "無花", "H04": "自摸",
+    "H05": "三元牌", "H06": "門風刻", "H07": "圈風刻", "H08": "搶槓",
+    "H09": "海底撈月", "H10": "門前清", "H11": "花槓", "H12": "槓上自摸",
+    "H13": "混一色", "H14": "對對糊", "H15": "小三元", "H16": "花么",
+    "H17": "大三元", "H18": "清一色", "H19": "四暗刻", "H20": "全番子",
+    "H21": "大四喜", "H22": "十八羅漢", "H23": "清么九", "H24": "天糊",
+    "H25": "地糊", "H26": "人糊", "H27": "十三么", "H28": "九子連環",
+    "H29": "花糊",
+})
 
 #: Display order of the breakdown, roughly the order a player reads a hand.
 TAI_ORDER: tuple[str, ...] = (
-    "T15", "T16", "T17", "T18", "T39",
+    "T15", "T16", "T17", "T18", "T39", "T42",
     "T03", "T06", "T05", "T04",
     "T19", "T20", "T07", "T08",
     "T21", "T22", "T09",
     "T23", "T24", "T25",
-    "T26", "T27", "T28", "T29", "T30", "T31", "T32",
+    "T26", "T27", "T28", "T29", "T30", "T31", "T32", "T41",
     "T33", "T34", "T35",
     "T36", "T37", "T38", "T40",
     "T13", "T14", "T12", "T11", "T10",

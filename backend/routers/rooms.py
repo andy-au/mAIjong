@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import csv
+import io
 import secrets
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.params import Depends
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from backend.deps import OptionalUserDep, SessionDep
+from backend.models import Game, User, new_id
 from backend.models import Room as RoomRow
-from backend.models import User, new_id
 from backend.security import create_ws_token
 from backend.ws.hub import Room, RoomConfig, RoomManager
 from engine.profile import DEFAULT_PROFILE, ProfileError, get_profile
@@ -30,21 +33,42 @@ def _no_bots() -> list[int | None]:
 
 
 class ConfigIn(BaseModel):
+    hand_size: Literal[13, 16] = 16
+    hk_min_faan: int = Field(3, ge=1, le=13)
+    hk_max_faan: int = Field(10, ge=1, le=13)
+    hk_scoring: Literal["half", "full", "custom"] = "half"
+    hk_min_points: int = Field(8, ge=1, le=1000000)
+    hk_custom_points: tuple[int, ...] = ()
+    hk_flowers: bool = True
+    hk_closed_faan: bool = True
     time_limit: float | None = Field(30, description="seconds per action; null = unlimited")
     rounds: int = Field(1, ge=1, le=4)
-    base_points: int = Field(100, ge=0)
-    tai_points: int = Field(50, ge=0)
+    base_points: int = Field(100, ge=0, le=1000000)
+    tai_points: int = Field(50, ge=0, le=1000000)
+    migi_rounds: int = Field(
+        0, ge=0, le=2, description="0=off, 1=first circuit, 2=first two circuits"
+    )
+    ligu: bool = False
     tai_cap: int | None = Field(None, ge=1)
     # Modified in this fork: the room picks the rules profile (the tai table).
     profile: str = Field(DEFAULT_PROFILE, description="rules profile (tai table)")
     bot_levels: list[int | None] = Field(default_factory=lambda: _no_bots())
     bot_delay: float = Field(0.6, ge=0, le=5)
-    next_hand_delay: float = Field(4.0, ge=0, le=30)
+    next_hand_delay: float = Field(15.0, ge=0, le=30)
     quick_wait: float = Field(30.0, ge=0, le=120)
     public: bool = False
     tutor: bool = False
 
     def to_config(self) -> RoomConfig:
+        if self.hk_max_faan < self.hk_min_faan:
+            raise HTTPException(422, "maximum faan must be at least the minimum")
+        if self.hk_scoring == "custom" and (
+            len(self.hk_custom_points) != 13
+            or any(not 1 <= points <= 1000000 for points in self.hk_custom_points)
+        ):
+            raise HTTPException(422, "custom scoring needs 13 positive point values")
+        if self.hand_size == 13 and (self.migi_rounds or self.ligu):
+            raise HTTPException(422, "MIGI and 嚦咕 are only available in 16-tile rooms")
         if len(self.bot_levels) != 4 or any(
             lvl is not None and not 1 <= lvl <= 5 for lvl in self.bot_levels
         ):
@@ -66,6 +90,18 @@ class CreateIn(BaseModel):
 class JoinIn(BaseModel):
     seat: int | None = Field(None, ge=0, le=3)
     name: str | None = Field(None, max_length=30)
+    hand_size: Literal[13, 16] = 16
+    hk_min_faan: int = Field(3, ge=1, le=13)
+    hk_max_faan: int = Field(10, ge=1, le=13)
+    hk_scoring: Literal["half", "full", "custom"] = "half"
+    hk_min_points: int = Field(8, ge=1, le=1000000)
+    hk_custom_points: tuple[int, ...] = ()
+    hk_flowers: bool = True
+    hk_closed_faan: bool = True
+    base_points: int = Field(100, ge=0, le=1000000)
+    tai_points: int = Field(50, ge=0, le=1000000)
+    migi_rounds: int = Field(0, ge=0, le=2)
+    ligu: bool = False
 
 
 class JoinOut(BaseModel):
@@ -75,6 +111,8 @@ class JoinOut(BaseModel):
 
 
 def _display_name(user: User | None, name: str | None) -> str:
+    if name and name.strip():
+        return name.strip()
     if user is not None:
         return user.username
     return name or f"訪客{secrets.randbelow(10000):04d}"
@@ -92,10 +130,15 @@ async def quick_join(body: JoinIn, user: OptionalUserDep, manager: ManagerDep) -
     """Quick match: join a waiting room of players within ±200 rating, or open one; bots fill
     the empty seats after `quick_wait` seconds (SPEC 13 OQ-09)."""
     rating = float(user.elo_human) if user else 1500.0
-    room = manager.find_quick(rating)
+    config = ConfigIn(**{key: getattr(body, key) for key in (
+        "hand_size", "hk_min_faan", "hk_max_faan", "hk_scoring", "hk_min_points",
+        "hk_custom_points", "hk_flowers", "hk_closed_faan",
+        "base_points", "tai_points", "migi_rounds", "ligu"
+    )}).to_config()
+    room = manager.find_quick(rating, body.hand_size, config)
     created = room is None
     if room is None:
-        room = manager.create(new_id(), "QUICK", RoomConfig(), None)
+        room = manager.create(new_id(), "QUICK", config, None)
     out = _join(room, user, JoinIn(seat=None, name=body.name))
     room.quick_ratings.append(rating)
     if created:
@@ -123,6 +166,36 @@ def get_room(code: str, manager: ManagerDep) -> dict[str, Any]:
     if room is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "room not found")
     return room.public()
+
+
+@router.get("/{code}/scores.csv")
+def export_scores(code: str, db: SessionDep) -> Response:
+    """One database-backed row per player and hand, suitable for importing elsewhere."""
+    room = db.scalar(select(RoomRow).where(RoomRow.code == code.upper()))
+    if room is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "room not found")
+    games = db.scalars(select(Game).where(Game.room_id == room.id)
+                       .order_by(Game.created_at, Game.id)).all()
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(("room_code", "hand", "round_wind", "dealer", "seat",
+                     "player", "result", "winner", "before", "change", "after", "game_id"))
+    for hand, game in enumerate(games, 1):
+        result = game.result or {}
+        changes = result.get("payments") or [0] * 4
+        after = result.get("final_scores") or [0] * 4
+        dealer = next((seat for seat, player in enumerate(game.seats)
+                       if player and player.get("seat_wind") == 0), "")
+        for seat in range(4):
+            player = (game.seats[seat] if seat < len(game.seats) else None) or {}
+            writer.writerow((room.code, hand, game.round_wind, dealer,
+                             seat, player.get("name", ""), result.get("kind", ""),
+                             result.get("winner", ""), after[seat] - changes[seat],
+                             changes[seat], after[seat], game.id))
+    return Response(
+        "\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{room.code}-scores.csv"'},
+    )
 
 
 def _join(room: Room, user: User | None, body: JoinIn) -> JoinOut:

@@ -7,8 +7,10 @@ from collections import Counter
 
 from ai.agents import RuleAgent
 from ai.agents.search_agent import SearchAgent, determinize
+from ai.explainability.analysis import _replay_to
 from engine.actions import ActionType
 from engine.game import Phase, acting_players, apply_action, get_legal_actions, new_game
+from engine.score import ScoringRules
 
 
 def _midgame(seed: int, steps: int = 30):
@@ -96,15 +98,16 @@ def test_determinize_gives_declared_players_ready_hands():
     from engine.ting import waiting_tiles
 
     checked = 0
-    for seed in range(60):
-        s = _midgame(seed, steps=70)
+    seed = 1727971462
+    for step in (2, 3, 5, 9, 10, 11, 13, 14):
+        s = _replay_to(seed, step, ScoringRules(migi_rounds=2))
         if s.phase is Phase.ENDED or s.phase is not Phase.DISCARD:
             continue
         seat = s.turn
         declared = [p for p in range(4) if p != seat and s.declared_ting[p]]
         if not declared:
             continue
-        w = determinize(s, seat, random.Random(seed), ready=True)
+        w = determinize(s, seat, random.Random(seed + step), ready=True)
 
         def unseen(g, seat=seat):
             return Counter([t for p in range(4) if p != seat for t in g.hands[p]] + list(g.wall))

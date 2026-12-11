@@ -29,6 +29,10 @@ def play_until_game_end(ws, seat: int, log: list[str]) -> dict[str, Any]:
         msg = ws.receive_json()
         kind = msg["type"]
         log.append(kind)
+        if kind == "JOINED":
+            seat = msg["payload"]["seat"]
+        if kind == "NEXT_HAND_IN" and not msg["payload"].get("is_final"):
+            ws.send_json({"type": "CONFIRM_RESULT"})
         if kind == "GAME_END":
             return msg["payload"]
         if kind == "ACTION_REQUEST" and msg["payload"]["player"] == seat:
@@ -65,6 +69,10 @@ def test_one_human_three_bots_full_match_and_persistence(client):
     assert sum(end["final_scores"]) == 0 and sorted(end["ranks"]) == [1, 2, 3, 4]
     assert "DEAL" in log and "STATE_UPDATE" in log and "ACTION_REQUEST" in log
     assert "NEXT_HAND_IN" in log  # a full round has more than one hand
+    live = client.get(f"/api/v1/rooms/{room['code']}").json()
+    assert live["status"] == "ROUND_END"
+    assert len(live["match"]["history"]) >= 4
+    assert all(sum(hand["payments"]) == 0 for hand in live["match"]["history"])
 
     with dbmod.session_factory()() as db:
         games = db.scalars(select(Game)).all()
@@ -73,6 +81,23 @@ def test_one_human_three_bots_full_match_and_persistence(client):
         assert n_events and n_events > 50
         replay = read_replay(games[0].id)
         assert replay[0]["type"] == "META" and replay[1]["type"] == "DEAL"
+        export = client.get(f"/api/v1/rooms/{room['code']}/scores.csv")
+        assert export.status_code == 200
+        assert len(export.content.decode("utf-8-sig").splitlines()) == 1 + 4 * len(games)
+
+
+def test_hong_kong_thirteen_tile_full_match(client):
+    room = create(client, [None, 1, 1, 1], hand_size=13)
+    assert room["room"]["config"]["hand_size"] == 13
+    join = client.post(f"/api/v1/rooms/{room['room_id']}/join", json={"name": "港牌玩家"}).json()
+    log: list[str] = []
+    with client.websocket_connect(f"/ws/game/{room['room_id']}?token={join['ws_token']}") as ws:
+        assert ws.receive_json()["type"] == "JOINED"
+        assert client.post(f"/api/v1/rooms/{room['room_id']}/start").status_code == 200
+        end = play_until_game_end(ws, join["seat"], log)
+    assert log.count("DEAL") >= 4
+    assert sum(end["final_scores"]) == 0
+    assert sorted(end["ranks"]) == [1, 2, 3, 4]
 
 
 def test_two_human_clients_and_two_bots(client):
@@ -163,11 +188,14 @@ def test_every_request_carries_the_deadline_when_timed(client):
     with client.websocket_connect(f"/ws/game/{room['room_id']}?token={j['ws_token']}") as ws:
         ws.receive_json()
         client.post(f"/api/v1/rooms/{room['room_id']}/start", headers=auth(token))
+        current_seat = j["seat"]
         while seen < 12:
             msg = ws.receive_json()
+            if msg["type"] == "JOINED":
+                current_seat = msg["payload"]["seat"]
             if msg["type"] in ("WIN_DECLARED", "ROUND_DRAW", "GAME_END"):
                 break
-            if msg["type"] == "ACTION_REQUEST" and msg["payload"]["player"] == j["seat"]:
+            if msg["type"] == "ACTION_REQUEST" and msg["payload"]["player"] == current_seat:
                 assert msg["payload"]["deadline"] is not None
                 seen += 1
                 legal = msg["payload"]["legal_actions"]
@@ -256,9 +284,13 @@ def test_rate_limited_move_is_asked_for_again(client, monkeypatch):
     with client.websocket_connect(f"/ws/game/{room['room_id']}?token={j['ws_token']}") as ws:
         ws.receive_json()
         client.post(f"/api/v1/rooms/{room['room_id']}/start", headers=auth(token))
-        while not ((msg := ws.receive_json())["type"] == "ACTION_REQUEST"
-                   and msg["payload"]["player"] == j["seat"]):
-            pass
+        current_seat = j["seat"]
+        while True:
+            msg = ws.receive_json()
+            if msg["type"] == "JOINED":
+                current_seat = msg["payload"]["seat"]
+            if msg["type"] == "ACTION_REQUEST" and msg["payload"]["player"] == current_seat:
+                break
         for _ in range(4):  # well over 2 per second; nothing legal, so no move is made
             ws.send_json({"type": "ACTION", "payload": {"action_type": "PON", "tile": 0}})
         limited = False
@@ -267,7 +299,7 @@ def test_rate_limited_move_is_asked_for_again(client, monkeypatch):
             if msg["type"] == "ERROR" and msg["payload"]["code"] == "RATE_LIMIT":
                 limited = True
             elif limited and msg["type"] == "ACTION_REQUEST" \
-                    and msg["payload"]["player"] == j["seat"]:
+                    and msg["payload"]["player"] == current_seat:
                 break  # asked again after the dropped move
 
 
@@ -296,16 +328,19 @@ def test_hand_saved_is_announced_once_the_replay_can_be_opened(client):
     seen: list[str] = []
     with client.websocket_connect(f"/ws/game/{room['room_id']}?token={j['ws_token']}") as ws:
         client.post(f"/api/v1/rooms/{room['room_id']}/start")
+        current_seat = j["seat"]
         while True:
             msg = ws.receive_json()
             seen.append(msg["type"])
+            if msg["type"] == "JOINED":
+                current_seat = msg["payload"]["seat"]
             if msg["type"] == "HAND_SAVED":
                 game_id = msg["payload"]["game_id"]
                 # the link the result screen shows must open right away
                 assert client.get(f"/api/v1/games/{game_id}/frames").status_code == 200
                 break
             assert msg["type"] != "GAME_END", "the hand ended without HAND_SAVED"
-            if msg["type"] == "ACTION_REQUEST" and msg["payload"]["player"] == j["seat"]:
+            if msg["type"] == "ACTION_REQUEST" and msg["payload"]["player"] == current_seat:
                 legal = msg["payload"]["legal_actions"]
                 pick = next((a for a in legal if a["action_type"] == "PASS"), legal[0])
                 ws.send_json({"type": "ACTION", "payload": pick})

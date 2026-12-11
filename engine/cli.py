@@ -23,7 +23,7 @@ SEAT_NAMES = ("甲家", "乙家", "丙家", "丁家")
 ACTION_NAMES = {
     ActionType.DISCARD: "打", ActionType.KONG: "槓", ActionType.PON: "碰",
     ActionType.CHI_LOW: "吃(低)", ActionType.CHI_MID: "吃(中)", ActionType.CHI_HIGH: "吃(高)",
-    ActionType.HU: "胡", ActionType.PASS: "過", ActionType.TING: "打並宣告聽牌",
+    ActionType.HU: "胡", ActionType.PASS: "過", ActionType.TING: "打並喊 MIGI",
 }
 
 
@@ -208,7 +208,7 @@ def _event_line(ev: dict[str, Any], human: int | None) -> str | None:
     kind = ev["type"]
     if kind == "DRAW":
         return f"  {who} 摸 {name}" if human is None or p == human else None
-    labels = {"DISCARD": "打出", "TING": "打出並宣告聽牌", "FLOWER": "補花", "PON": "碰",
+    labels = {"DISCARD": "打出", "TING": "打出並喊 MIGI", "FLOWER": "補花", "PON": "碰",
               "CHI": "吃", "KONG": "槓", "FLOWER_ROB": "搶花"}
     if kind in labels:
         return f"  {who} {labels[kind]} {name}"

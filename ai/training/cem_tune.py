@@ -28,6 +28,7 @@ import numpy as np
 from ai.agents.rule_agent import RuleAgent, RuleParams
 from ai.simulate import make_agent
 from engine.game import Phase, acting_players, apply_action, get_legal_actions, new_game
+from engine.score import ScoringRules
 
 CEM_SEED = 20_000_000  # generation g plays deals CEM_SEED + g * 100_000 + k
 
@@ -103,10 +104,20 @@ def from_params(p: RuleParams) -> np.ndarray:
     return np.clip(np.array(out), 0.0, 1.0)
 
 
-def _play(agent: Any, opponent: list[str], seed: int, seat: int) -> int:
-    agents = [agent if p == seat else make_agent(opponent[(seed + p) % len(opponent)], seed * 4 + p)
+def _agent_for_variant(spec: str, seed: int, hand_size: int) -> Any:
+    if hand_size == 13 and spec.startswith("lv") and spec[2:].isdigit():
+        from ai.agents import create_agent
+
+        return create_agent(int(spec[2:]), seed, hand_size=13)
+    return make_agent(spec, seed)
+
+
+def _play(agent: Any, opponent: list[str], seed: int, seat: int,
+          hand_size: int = 16) -> int:
+    agents = [agent if p == seat else _agent_for_variant(
+        opponent[(seed + p) % len(opponent)], seed * 4 + p, hand_size)
               for p in range(4)]
-    s = new_game(seed=seed)
+    s = new_game(seed=seed, rules=ScoringRules(hand_size=hand_size))
     while s.phase is not Phase.ENDED:
         p = acting_players(s)[0]
         s, _ = apply_action(s, p, agents[p].act(s, p, get_legal_actions(s, p)))
@@ -114,23 +125,24 @@ def _play(agent: Any, opponent: list[str], seed: int, seat: int) -> int:
     return int(s.result["payments"][seat])
 
 
-def _chunk(args: tuple[list[dict[str, Any]], str, list[str], list[int]]) -> np.ndarray:
+def _chunk(args: tuple[list[dict[str, Any]], str, list[str], list[int], int]) -> np.ndarray:
     """Scores (n_candidates + 1, n_seeds): the baseline in the last row."""
-    cands, base, opponent, seeds = args
-    agents = [RuleAgent(0.0, 1, params=RuleParams(**c)) for c in cands] + [make_agent(base, 1)]
+    cands, base, opponent, seeds, hand_size = args
+    agents = [RuleAgent(0.0, 1, params=RuleParams(**c)) for c in cands] + [
+        _agent_for_variant(base, 1, hand_size)]
     out = np.zeros((len(agents), len(seeds)))
     for j, s in enumerate(seeds):
         for i, a in enumerate(agents):
-            out[i, j] = _play(a, opponent, s, s % 4)
+            out[i, j] = _play(a, opponent, s, s % 4, hand_size)
     return out
 
 
 def evaluate(cands: list[RuleParams], base: str, opponent: list[str], seeds: list[int],
-             workers: int) -> np.ndarray:
+             workers: int, hand_size: int = 16) -> np.ndarray:
     """Per candidate, the mean paired score difference against the baseline."""
     raw = [asdict(c) for c in cands]
     n = max(1, min(workers * 3, len(seeds)))
-    jobs = [(raw, base, opponent, seeds[i::n]) for i in range(n)]
+    jobs = [(raw, base, opponent, seeds[i::n], hand_size) for i in range(n)]
     with ProcessPoolExecutor(workers) as ex:
         parts = list(ex.map(_chunk, jobs))
     scores = np.concatenate(parts, axis=1)
@@ -140,8 +152,11 @@ def evaluate(cands: list[RuleParams], base: str, opponent: list[str], seeds: lis
 
 def search(out: Path, generations: int, pop: int, elite: int, deals: int, base: str,
            opponent: list[str], workers: int, start: RuleParams, sigma: float = 0.15,
-           first_gen: int = 0) -> None:
+           first_gen: int = 0, hand_size: int = 16) -> None:
     out.mkdir(parents=True, exist_ok=True)
+    variant = {"hand_size": hand_size,
+               "scoring": "hk_faan" if hand_size == 13 else "taiwan_tai"}
+    (out / "variant.json").write_text(json.dumps(variant))
     rng = np.random.default_rng(7)
     mean = from_params(start)
     std = np.full(len(SPACE), sigma)
@@ -152,7 +167,7 @@ def search(out: Path, generations: int, pop: int, elite: int, deals: int, base: 
                        for _ in range(pop - 1)]  # keep the current mean in the race
         cands = [to_params(x) for x in xs]
         seeds = [CEM_SEED + (first_gen + g) * 100_000 + k for k in range(deals)]
-        fit = evaluate(cands, base, opponent, seeds, workers)
+        fit = evaluate(cands, base, opponent, seeds, workers, hand_size)
         order = np.argsort(-fit)
         top = np.array([xs[i] for i in order[:elite]])
         mean = 0.7 * top.mean(axis=0) + 0.3 * mean  # smoothed: one noisy generation can't jump far
@@ -182,6 +197,8 @@ def main() -> None:
     ap.add_argument("--sigma", type=float, default=0.15, help="initial spread in the unit cube")
     ap.add_argument("--first-gen", type=int, default=0,
                     help="offset for the deal range, so a follow-up search never reuses deals")
+    ap.add_argument("--hand-size", type=int, choices=(13, 16), default=16,
+                    help="13 = Hong Kong faan, 16 = Taiwanese tai (default)")
     args = ap.parse_args()
     known = {f.name for f in fields(RuleParams)}
     assert all(name in known for name, _, _ in SPACE)
@@ -190,7 +207,8 @@ def main() -> None:
         data = json.loads(Path(args.start).read_text())
         start = RuleParams(**data.get("params", data))
     search(args.out, args.generations, args.pop, args.elite, args.deals, args.baseline,
-           args.opponent.split("|"), args.workers, start, args.sigma, args.first_gen)
+           args.opponent.split("|"), args.workers, start, args.sigma, args.first_gen,
+           args.hand_size)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ import { useGame } from "@/store/gameStore";
 import { Medal } from "@/components/Game/Medal";
 import { Check } from "lucide-react";
 import { ScenarioWrapUp } from "@/components/HUD/ScenarioPanel";
+import { ScoreHistory } from "@/components/HUD/ScoreHistory";
 
 /** Confetti-like burst in the colours of the equipped win effect. */
 function Burst({ effect, big }: { effect: string; big: boolean }) {
@@ -94,8 +95,9 @@ function RevealHand({ hand, winTile, melds }: {
 type Flight = { key: string; x: number; y: number; dy: number; delay: number };
 
 /** Payments table; coins fly from every payer's row to the winner's. */
-function Payments({ payments, taiByPayer, winner, names, mySeat }: {
+function Payments({ payments, taiByPayer, winner, names, mySeat, isHk }: {
   payments: number[]; taiByPayer?: Record<string, number>; winner: number; names: string[]; mySeat: number | null;
+  isHk: boolean;
 }) {
   const t = useT();
   const rows = useRef<(HTMLTableRowElement | null)[]>([]);
@@ -126,7 +128,8 @@ function Payments({ payments, taiByPayer, winner, names, mySeat }: {
               className={`border-b border-white/10 ${seat === mySeat ? "font-black" : ""} ${seat === winner ? "bg-gold/10" : ""}`}>
               <td className="flex items-center gap-2 py-1.5"><Avatar name={names[seat] ?? ""} size={22} />{names[seat]}</td>
               <td className="tabular py-1.5 text-mist">
-                {taiByPayer?.[String(seat)] !== undefined ? t("付 {n} 台", { n: taiByPayer[String(seat)] }) : ""}
+                {taiByPayer?.[String(seat)] !== undefined
+                  ? t(isHk ? "付 {n} 番" : "付 {n} 台", { n: taiByPayer[String(seat)] }) : ""}
               </td>
               <td className={`tabular py-1.5 pr-1 text-right text-lg font-black ${p > 0 ? "text-jade" : p < 0 ? "text-zhong" : "text-mist"}`}>
                 <Roll to={p} ms={900} signed />
@@ -197,22 +200,28 @@ function Rewards() {
 function NextHandBar() {
   const t = useT();
   const at = useGame((s) => s.nextHandAt);
+  const required = useGame((s) => s.resultRequired);
+  const confirmed = useGame((s) => s.resultConfirmed);
   const [now, setNow] = useState(() => Date.now());
   const [go, setGo] = useState(false);
   const [total, setTotal] = useState(0);
   useEffect(() => {
-    if (at === null) return;
+    if (at === null || at === 0) return;
     setTotal(Math.max(1, at - Date.now()));
     setGo(false);
     const raf = requestAnimationFrame(() => requestAnimationFrame(() => setGo(true)));
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => { cancelAnimationFrame(raf); clearInterval(id); };
   }, [at]);
-  if (at === null) return <span>{t("下一手即將開始。")}</span>;
+  if (at === null || at === 0) return <span className="flex-1">{t("等待所有玩家按下一把")}
+    {" · "}{t("已確認 {n}/{total} 位玩家", { n: confirmed.length, total: required.length })}</span>;
   const left = Math.max(0, Math.ceil((at - now) / 1000));
   return (
     <span className="flex min-w-40 flex-1 flex-col gap-1">
       <span>{t("下一手 {n} 秒後開始", { n: left })}</span>
+      {required.length > 0 && <span>{t("已確認 {n}/{total} 位玩家", {
+        n: confirmed.length, total: required.length,
+      })}</span>}
       <span className="block h-1.5 overflow-hidden rounded-full bg-black/30" aria-hidden="true">
         <span className="block h-full rounded-full bg-gradient-to-r from-gold to-amber"
           style={{ width: go ? "0%" : "100%", transition: go ? `width ${total}ms linear` : "none" }} />
@@ -229,11 +238,21 @@ export function ResultOverlay({ names }: { names: string[] }) {
   const drawn = useGame((s) => s.drawn);
   const drawInfo = useGame((s) => s.drawInfo);
   const gameEnd = useGame((s) => s.gameEnd);
+  const roomConfig = useGame((s) => s.room?.config);
+  const room = useGame((s) => s.room);
+  const isHk = roomConfig?.hand_size === 13;
   const scenario = useGame((s) => s.room?.scenario ?? null);
   const dismiss = useGame((s) => s.dismissResult);
   const gameId = useGame((s) => s.view?.game_id);
   const replayReady = useGame((s) => s.savedGameId !== null && s.savedGameId === s.view?.game_id);
   const mySeat = useGame((s) => s.seat);
+  const nextHandAt = useGame((s) => s.nextHandAt);
+  const required = useGame((s) => s.resultRequired);
+  const confirmed = useGame((s) => s.resultConfirmed);
+  const confirmResult = useGame((s) => s.confirmResult);
+  const rematch = useGame((s) => s.rematch);
+  const renewalOpen = useGame((s) => s.renewalOpen);
+  const hostSeat = useGame((s) => s.hostSeat);
   const effect = useAccount((s) => s.profile?.equipped.win_effect) ?? "gold";
   const t = useT();
   const [stage, setStage] = useState(0);
@@ -303,7 +322,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
                   {items.slice(0, shownTai).map((it, i) => (
                     <li key={i} className="flex animate-pop-in justify-between rounded-lg bg-black/20 px-3 py-1">
                       <span>{taiName(it.id, it.name)}</span>
-                      <span className="tabular font-black text-gold">{t("{n} 台", { n: it.tai })}</span>
+                      <span className="tabular font-black text-gold">{t(isHk ? "{n} 番" : "{n} 台", { n: it.tai })}</span>
                     </li>
                   ))}
                   {stage >= 3 && !!win.dealer_tai && (
@@ -313,15 +332,39 @@ export function ResultOverlay({ names }: { names: string[] }) {
                   )}
                 </ul>
                 <div className="flex flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-gold/25 to-amber/10 px-6 py-3">
-                  <span className="text-sm text-mist">{t("總台數")}</span>
+                  <span className="text-sm text-mist">{isHk
+                    ? t("總番數（{n} 番封頂）", { n: roomConfig?.hk_max_faan ?? 10 })
+                    : t("總台數")}</span>
                   <span className={`tabular font-display text-5xl font-black text-gold ${big && stage >= 3 ? "animate-pulse-glow rounded-full" : ""}`}>
-                    {runningTai}
+                    {isHk ? Math.min(runningTai, roomConfig?.hk_max_faan ?? 10) : runningTai}
                   </span>
                 </div>
               </div>
             )}
             {stage >= 3 && (
-              <Payments payments={win.payments} taiByPayer={win.tai_by_payer} winner={win.winner} names={names} mySeat={mySeat} />
+              <>
+                {isHk && <p className="mt-5 rounded-xl border border-gold/30 bg-gold/10 px-4 py-2 text-center text-sm font-bold text-ivory">
+                  {win.payments.filter((amount) => amount < 0).length > 1
+                    ? t("自摸：每家付 {each} 分，合計 {total} 分。", {
+                      each: Math.abs(win.payments.find((amount) => amount < 0) ?? 0),
+                      total: win.payments[win.winner],
+                    })
+                    : t("放槍：{who} 付 {points} 分。", {
+                      who: names[win.loser ?? -1] ?? "",
+                      points: Math.abs(win.payments[win.loser ?? -1] ?? 0),
+                    })}
+                </p>}
+                <Payments payments={win.payments} taiByPayer={win.tai_by_payer} winner={win.winner} names={names} mySeat={mySeat} isHk={isHk} />
+                {roomConfig && <p className="mt-2 text-center text-xs text-mist">{isHk
+                  ? t("港牌：{min} 番起糊，{mode}計分；出銃一人付雙份，自摸三家各付一份。", {
+                    min: roomConfig.hk_min_faan,
+                    mode: t(roomConfig.hk_scoring === "half" ? "半辣" : roomConfig.hk_scoring === "full" ? "全辣" : "自訂"),
+                  })
+                  : t("每家付款＝底分 {base}＋台數×每台 {tai} 分", {
+                    base: roomConfig.base_points, tai: roomConfig.tai_points,
+                  })}
+                </p>}
+              </>
             )}
           </>
         )}
@@ -330,7 +373,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
             <div className="pointer-events-none absolute inset-x-[-2rem] top-4 h-20 animate-wave opacity-35"
               style={{ backgroundImage: WAVE, backgroundRepeat: "repeat-x" }} aria-hidden="true" />
             <h2 className="relative inline-block animate-stamp font-display text-6xl font-black text-mist">{t("海底流局")}</h2>
-            <p className="relative mt-2 text-mist">{t("沒有人胡牌，莊家連莊。")}</p>
+            <p className="relative mt-2 text-mist">{t(isHk ? "沒有人胡牌，下一手輪莊。" : "沒有人胡牌，莊家連莊。")}</p>
             {drawInfo && (
               <ul className="relative mt-5 grid grid-cols-2 gap-2 text-left sm:grid-cols-4">
                 {drawInfo.tenpai.map((ready, seat) => (
@@ -349,7 +392,8 @@ export function ResultOverlay({ names }: { names: string[] }) {
             )}
           </div>
         )}
-        {(stage >= 3 || (drawn && !win)) && <Rewards />}
+        {(stage >= 3 || (drawn && !win)) && room?.type !== "PRIVATE" && <Rewards />}
+        {room?.type === "PRIVATE" && <div className="mt-5"><ScoreHistory room={room} names={names} /></div>}
         {gameEnd && scenario ? <ScenarioWrapUp info={scenario} /> : gameEnd ? (
           <div className="mt-6">
             <h3 className="text-center font-display text-3xl font-black">{t("最終名次")}</h3>
@@ -365,8 +409,16 @@ export function ResultOverlay({ names }: { names: string[] }) {
                 </li>
               ))}
             </ol>
-            <div className="mt-6 text-center">
-              <Link href="/" className="btn-game btn-primary px-8 py-3 text-lg">{t("回大廳")}</Link>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-center">
+              {room?.type === "PRIVATE" ? <>
+                <NextHandBar />
+                {mySeat === hostSeat ? <GameButton variant="green" size="sm" onClick={rematch}
+                  disabled={renewalOpen || (Boolean(win) && stage < 3)}>{t("再來 {n} 圈", { n: room.config.rounds })}</GameButton> :
+                  <GameButton variant="green" size="sm" onClick={confirmResult}
+                    disabled={!renewalOpen || mySeat === null || confirmed.includes(mySeat) || (Boolean(win) && stage < 3)}>
+                    {mySeat !== null && confirmed.includes(mySeat) ? t("已確認") : t("下一把")}
+                  </GameButton>}
+              </> : <Link href="/" className="btn-game btn-primary px-8 py-3 text-lg">{t("回大廳")}</Link>}
             </div>
           </div>
         ) : (
@@ -376,6 +428,12 @@ export function ResultOverlay({ names }: { names: string[] }) {
               <a href={`/replay/${gameId}`} target="_blank" rel="noreferrer" className="text-cyan underline">
                 {t("看這手錄影")}
               </a>
+            )}
+            {mySeat !== null && required.includes(mySeat) && nextHandAt !== null && (
+              <GameButton variant="green" size="sm" onClick={confirmResult}
+                disabled={confirmed.includes(mySeat) || (Boolean(win) && stage < 3)}>
+                {confirmed.includes(mySeat) ? t("已確認，等待其他玩家") : t("下一把")}
+              </GameButton>
             )}
             <GameButton variant="ghost" size="sm" onClick={dismiss}>{t("看牌桌")}</GameButton>
           </div>

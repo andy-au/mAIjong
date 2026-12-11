@@ -32,6 +32,7 @@ from engine.hu import (
     Decomposition,
     WaitShape,
     decompositions,
+    is_ligu_complete,
     placements,
     winning_tiles,
 )
@@ -85,6 +86,22 @@ class ScoringRules:
     tai_cap: int | None = None
     #: name of the rules profile that prices the hand (see `engine.profile`)
     profile: str = DEFAULT_PROFILE
+    migi_rounds: int = 0
+    ligu: bool = False
+    hand_size: int = 16
+    hk_min_faan: int = 3
+    hk_max_faan: int = 10
+    hk_scoring: str = "half"
+    hk_min_points: int = 8
+    hk_custom_points: tuple[int, ...] = ()
+    hk_flowers: bool = True
+    hk_closed_faan: bool = True
+
+    @property
+    def meld_target(self) -> int:
+        if self.hand_size not in (13, 16):
+            raise ValueError("hand_size must be 13 or 16")
+        return (self.hand_size - 1) // 3
 
     @classmethod
     def from_profile(cls, profile: Profile | str) -> ScoringRules:
@@ -103,6 +120,8 @@ class WinContext:
     melds: tuple[Meld, ...]
     flowers: tuple[int, ...]
     win_tile: int | None  # None when only flowers win (hand incomplete)
+    # Flower-seat origin can differ from seat wind (16-tile tables use 開門).
+    flower_seat_wind: int | None = None
     loser: int | None = None  # player who pays alone (discarder / robbed player)
     self_draw: bool = False  # earns 自摸 tai
     tile_from_other: bool = False  # winning tile was a discard / robbed kong (breaks 暗刻)
@@ -126,6 +145,12 @@ class WinContext:
     # Modified in this fork: the flower that was robbed in 七搶一 (upstream guessed
     # it as the last flower of the winner).
     robbed_flower: int | None = None
+    migi_enabled: bool = False
+    migi: bool = False
+    ligu_enabled: bool = False
+    hand_size: int = 16
+    hk_flowers: bool = True
+    hk_closed_faan: bool = True
 
 
 @dataclass
@@ -256,14 +281,16 @@ def _detect_ids(
         ids.append("T17")
 
     # --- ready declaration, menzen, self-draw
-    earth = ctx.earth_ting and not ctx.human
+    earth = ctx.earth_ting and not ctx.human and not ctx.migi_enabled
     if earth:
         ids.append("T18")
-    if profile.policy("earth_ting_from_deal") and ctx.deal_tenpai:
+    if not ctx.migi_enabled and profile.policy("earth_ting_from_deal") and ctx.deal_tenpai:
         # 起手聽牌: the dealer was dealt a tenpai hand (天聽), the others were too (地聽)
         ids.append("T39" if ctx.winner == ctx.dealer else "T18")
     if ctx.declared_ting:
         ids.append("T03")
+    if ctx.migi:
+        ids.append("T42")
     if menzen:
         ids.append("T05")
     if ctx.self_draw:
@@ -309,7 +336,7 @@ def _detect_ids(
     if all_exposed:
         ids.append("T32" if ctx.self_draw else "T31")
     if (
-        seq_count == 5
+        seq_count == (ctx.hand_size - 1) // 3
         and tiles.is_number(d.pair)
         and not ctx.flowers
         and not ctx.self_draw
@@ -345,7 +372,8 @@ def _single_wait(ctx: WinContext, counts: list[int], n_melds: int) -> bool:
     """
     before = list(counts)
     before[ctx.win_tile] -= 1
-    return winning_tiles(before, n_melds, meld_counts(ctx.melds)) == [ctx.win_tile]
+    return winning_tiles(before, n_melds, meld_counts(ctx.melds),
+                         (ctx.hand_size - 1) // 3) == [ctx.win_tile]
 
 
 def _decomposition_variants(
@@ -372,7 +400,7 @@ def _decomposition_variants(
     dragons = [t for t in triplet_tiles if tiles.is_dragon(t)]
     dragon_pair = tiles.is_dragon(d.pair)
     all_honor = not suits
-    all_exposed = len(exposed) == 5
+    all_exposed = len(exposed) == (ctx.hand_size - 1) // 3
     shapes = {p.shape for p in placements(d, win)}
     earth_context = "earth_ting" if (ctx.earth_ting and not ctx.human) else None
 
@@ -414,6 +442,51 @@ def _score_decomposition(
     return max(variants, key=lambda its: sum(i.tai for i in its))
 
 
+def _ligu_items(ctx: WinContext, profile: Profile) -> list[TaiItem]:
+    """Price the seven-pairs-and-triplet shape without inventing five melds."""
+    ids = ["T41", "T05"]
+    if ctx.declared_ting:
+        ids.append("T03")
+    if ctx.migi:
+        ids.append("T42")
+    elif not ctx.migi_enabled:
+        if ctx.earth_ting and not ctx.human:
+            ids.append("T18")
+        if profile.policy("earth_ting_from_deal") and ctx.deal_tenpai:
+            ids.append("T39" if ctx.winner == ctx.dealer else "T18")
+    if ctx.self_draw:
+        ids.extend(("T04", "T06"))
+    if ctx.heavenly:
+        ids.append("T15")
+    if ctx.earthly:
+        ids.append("T16")
+    if ctx.human:
+        ids.append("T17")
+    counts = tiles.to_counts(list(ctx.concealed))
+    triplet = next(t for t, n in enumerate(counts) if n == 3)
+    if tiles.is_wind(triplet):
+        if triplet == tiles.wind_tile(ctx.round_wind):
+            ids.append("T07")
+        if triplet == tiles.wind_tile(ctx.seat_wind):
+            ids.append("T08")
+    elif tiles.is_dragon(triplet):
+        ids.append("T09")
+    suits, has_honor = _suit_profile(list(ctx.concealed))
+    if not suits:
+        ids.append("T23")
+    elif len(suits) == 1:
+        ids.append("T25" if has_honor else "T24")
+    if ctx.rob_kong:
+        ids.append("T36")
+    if ctx.kong_flower:
+        ids.append("T37")
+    if ctx.last_tile:
+        ids.append("T38")
+    if ctx.river_tile:
+        ids.append("T40")
+    return _price(resolve_replacements(ids, profile), profile, None)
+
+
 def detected_patterns(
     ctx: WinContext, profile: Profile | str | None = None
 ) -> set[str]:
@@ -424,12 +497,18 @@ def detected_patterns(
     every decomposition and every placement of the winning tile are unioned
     here.  The ids are already resolved against the profile's replacements.
     """
+    if ctx.hand_size == 13:
+        from engine.hk_score import score_hk
+
+        return {i.id for i in score_hk(ctx).items}
     prof = get_profile(profile) if profile is not None else default_profile()
     out: set[str] = set()
     if ctx.win_tile is not None:
         counts = tiles.to_counts(list(ctx.concealed))
         n_melds = len(ctx.melds)
-        ds = decompositions(counts, n_melds)
+        if ctx.ligu_enabled and is_ligu_complete(counts, n_melds):
+            out.update(item.id for item in _ligu_items(ctx, prof))
+        ds = decompositions(counts, n_melds, (ctx.hand_size - 1) // 3)
         if ds:
             single = _single_wait(ctx, counts, n_melds)
             for d in ds:
@@ -440,23 +519,32 @@ def detected_patterns(
 
 def score_hand(ctx: WinContext, profile: Profile | str | None = None) -> HandScore:
     """Best tai interpretation of the winning hand (dealer tai excluded)."""
+    if ctx.hand_size == 13:
+        from engine.hk_score import score_hk
+
+        return score_hk(ctx)
     prof = get_profile(profile) if profile is not None else default_profile()
     items: list[TaiItem] = []
     complete = False
     if ctx.win_tile is not None:
         counts = tiles.to_counts(list(ctx.concealed))
         n_melds = len(ctx.melds)
-        ds = decompositions(counts, n_melds)
+        if ctx.ligu_enabled and is_ligu_complete(counts, n_melds):
+            complete = True
+            items = _ligu_items(ctx, prof)
+        ds = decompositions(counts, n_melds, (ctx.hand_size - 1) // 3)
         if ds:
             complete = True
             # Modified in this fork: the table-free check in engine.hu replaces the
             # precomputed shanten tables, so scoring needs no binary data file.
             single = _single_wait(ctx, counts, n_melds)
             candidates = [_score_decomposition(ctx, d, single, prof) for d in ds]
+            candidates.append(items)
             items = max(candidates, key=lambda its: sum(i.tai for i in its))
 
     if ctx.flower_win is None:
-        items += flower_items(ctx.flowers, ctx.seat_wind, prof)
+        flower_wind = ctx.seat_wind if ctx.flower_seat_wind is None else ctx.flower_seat_wind
+        items += flower_items(ctx.flowers, flower_wind, prof)
     elif ctx.flower_win is FlowerWin.EIGHT:
         items.append(TaiItem("T13", prof.tai_of("T13")))
     else:
@@ -483,6 +571,10 @@ def settle(
 ) -> Settlement:
     """Score a win and compute everyone's payment (positive = receives)."""
     rules = rules or ScoringRules()
+    if ctx.hand_size == 13:
+        from engine.hk_score import settle_hk
+
+        return settle_hk(ctx, rules)
     prof = get_profile(profile) if profile is not None else get_profile(rules.profile)
     score = score_hand(ctx, prof)
     d_tai = dealer_tai(ctx.dealer_streak)
@@ -508,7 +600,11 @@ def settle(
                 extras[p] = (
                     flower_part
                     if p == ctx.robbed_from
-                    else flower_items(own_flowers, ctx.seat_wind, prof)
+                    else flower_items(
+                        own_flowers,
+                        ctx.seat_wind if ctx.flower_seat_wind is None else ctx.flower_seat_wind,
+                        prof,
+                    )
                 )
         else:
             payers = [ctx.robbed_from]

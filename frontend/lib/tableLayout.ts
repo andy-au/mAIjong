@@ -4,8 +4,10 @@ import { TILE_H, TILE_W } from "./tilePainter";
 export interface TableLayout {
   W: number;
   H: number;
-  /** side of the square playing area */
+  /** height of the central playing area */
   L: number;
+  /** width of the central playing area, wider when the screen allows it */
+  playW: number;
   cx: number;
   cy: number;
   handW: number;
@@ -21,7 +23,7 @@ export interface TableLayout {
   handBlock: number;
 }
 
-export function tableLayout(W: number, H: number): TableLayout {
+export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16): TableLayout {
   const compact = W < 640 || H < 560;
   if (compact && H > W * 1.25) {
     // portrait phone: the hand in two rows of about nine (tiles near fingertip size), the
@@ -32,47 +34,72 @@ export function tableLayout(W: number, H: number): TableLayout {
     // ~100 px between table and hand for the action buttons; short phones shrink the table
     const L = Math.max(220, Math.min(W - 24, H - handBlock - 100));
     const sd = Math.max(8, L / 22);
-    return { W, H, L, cx: W / 2, cy: 8 + L / 2, handW, handH, sd, sdH: (sd * TILE_H) / TILE_W,
+    return { W, H, L, playW: L, cx: W / 2, cy: Math.max(52 + L / 2, (H - handBlock) / 2), handW, handH, sd, sdH: (sd * TILE_H) / TILE_W,
       compact, handRows: 2, handBlock };
   }
-  const handW = Math.min(62, Math.max(28, (W - 48) / 21));
+  const handW = Math.min(handSize === 13 ? 72 : 66, Math.max(28, (W - 48) / (handSize + 5)));
   const handH = (handW * TILE_H) / TILE_W;
-  const handBlock = handH + 18;
-  const top = compact ? 48 : 84;
-  const bottom = handBlock + (compact ? 52 : 88);
-  const L = Math.max(120, Math.min(W - (compact ? 280 : 400), H - top - bottom));
+  const handBlock = handH + (compact ? 60 : 88);
+  const top = compact ? 18 : 22;
+  const bottom = handBlock + (compact ? 26 : 28);
+  const L = Math.max(120, Math.min(W - (compact ? 28 : 64), H - top - bottom));
+  const playW = Math.max(L, Math.min(L * 1.45, W - (compact ? 280 : 320)));
   const cx = W / 2;
-  const cy = top + L / 2;
-  const sd = Math.max(8, L / 22);
-  return { W, H, L, cx, cy, handW, handH, sd, sdH: (sd * TILE_H) / TILE_W, compact,
+  const cy = top + L / 2 + Math.min(34, H * 0.045);
+  const sd = Math.max(12, L / 18);
+  return { W, H, L, playW, cx, cy, handW, handH, sd, sdH: (sd * TILE_H) / TILE_W, compact,
     handRows: 1, handBlock };
 }
 
 /** Seat position relative to the viewer: 0 bottom (you), 1 right, 2 top, 3 left. */
 export const relSeat = (seat: number, me: number) => (seat - me + 4) % 4;
 
-/** Player panels stay outside the wooden rim, centered on each edge. */
-export const PANEL_W = 168;
+/** Player panels overlay the table corners, leaving the four discard rivers clear. */
+export const PANEL_W = 144;
+
+export function compassSize(g: TableLayout): number {
+  return g.compact && g.H <= g.W * 1.25 ? Math.max(96, Math.min(124, g.L * 0.44)) : 124;
+}
 
 export function seatCorner(rel: number, g: TableLayout): { x: number; y: number } {
-  const halfHeight = g.compact ? 16 : 30;
-  const halfWidth = g.compact ? 60 : 84;
-  const gap = 20;
+  const edgeX = g.compact ? 62 : 82;
+  const panelW = g.compact ? 112 : PANEL_W;
+  const panelH = g.compact ? 34 : 44;
+  const sideOffset = (g.playW - g.L) / 2;
+  const opponentH = g.sdH * 0.98;
+  const sideY = g.L / 2 - opponentH - 8 + (g.compact ? 20 : 24);
+  const sideHandX = sideOffset + sideY;
+  const sideGap = g.compact ? 28 : 45;
+  const leftX = Math.max(panelW / 2 + 6, g.cx - sideHandX - panelW / 2 - sideGap);
+  const rightX = Math.min(g.W - panelW / 2 - 6, g.cx + sideHandX + panelW / 2 + sideGap);
+  const topHandY = g.cy - g.L / 2 + 8 + (g.compact ? 16 : 8);
+  const topY = Math.max(panelH / 2 + 6, topHandY - panelH / 2 - (g.compact ? 6 : 8));
+  const portrait = g.H > g.W * 1.25;
+  if (portrait) {
+    const portraitSideX = panelW / 2 + 21;
+    return [
+      { x: edgeX, y: g.H - g.handBlock - 48 },
+      { x: g.W - portraitSideX, y: g.cy },
+      { x: g.cx, y: topY },
+      { x: portraitSideX, y: g.cy },
+    ][rel];
+  }
   return [
-    { x: g.cx, y: g.cy + g.L / 2 + gap + halfHeight },
-    { x: g.cx + g.L / 2 + gap + halfWidth, y: g.cy },
-    { x: g.cx, y: g.cy - g.L / 2 - gap - halfHeight },
-    { x: g.cx - g.L / 2 - gap - halfWidth, y: g.cy },
+    { x: edgeX, y: g.H - (g.compact ? 26 : 34) },
+    { x: rightX, y: g.cy },
+    { x: g.cx, y: topY },
+    { x: leftX, y: g.cy },
   ][rel];
 }
 
 /** Where a seat's call stamp appears (in front of that player's river). */
 export function seatStamp(rel: number, g: TableLayout): { x: number; y: number } {
   const d = g.L * 0.22;
+  const side = (g.playW - g.L) / 2 + d;
   return [
     { x: g.cx, y: g.cy + d },
-    { x: g.cx + d, y: g.cy },
+    { x: g.cx + side, y: g.cy },
     { x: g.cx, y: g.cy - d },
-    { x: g.cx - d, y: g.cy },
+    { x: g.cx - side, y: g.cy },
   ][rel];
 }

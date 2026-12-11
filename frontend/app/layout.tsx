@@ -9,12 +9,12 @@ import "@/lib/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "麥醬 mAIjong",
-  description: "台灣十六張麻將：線上對戰、AI 對手與牌技練習",
-  applicationName: "麥醬 mAIjong",
+  title: "雀龍 Powered by 麥缯",
+  description: "香港十三張與台灣十六張麻將：線上對戰與 AI 對手",
+  applicationName: "雀龍",
   authors: [{ name: "ShiYu Huang (黃士育)", url: "https://github.com/ShiYu0318" }],
   creator: "ShiYu Huang (黃士育)",
-  appleWebApp: { capable: true, title: "麥醬", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "雀龍", statusBarStyle: "black-translucent" },
   icons: {
     icon: [{ url: "/icons/icon-192.png", sizes: "192x192" }],
     apple: "/icons/apple-touch-icon.png",
