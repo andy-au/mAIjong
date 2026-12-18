@@ -43,13 +43,17 @@ def test_guided_game_sends_coach_notes(client):
         ws.receive_json()
         client.post(f"/api/v1/rooms/{room['room_id']}/start")
         notes = []
+        seat = j["seat"]
         for _ in range(400):
             msg = ws.receive_json()
+            if msg["type"] == "JOINED":
+                # private rooms draw positions at the start of every East round
+                seat = msg["payload"]["seat"]
             if msg["type"] == "TUTOR_NOTE":
                 notes.append(msg["payload"])
                 if len(notes) >= 2:
                     break
-            if msg["type"] == "ACTION_REQUEST" and msg["payload"]["player"] == j["seat"]:
+            if msg["type"] == "ACTION_REQUEST" and msg["payload"]["player"] == seat:
                 legal = msg["payload"]["legal_actions"]
                 pick = next((a for a in legal if a["action_type"] == "PASS"), legal[0])
                 ws.send_json({"type": "ACTION", "payload": pick})

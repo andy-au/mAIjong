@@ -30,7 +30,17 @@ const LEVELS = [
   { v: 4, label: "進階" },
   { v: 5, label: "高手" },
 ];
-const select = "rounded-xl border border-white/10 bg-felt-deep px-2 py-2 text-sm text-ivory";
+/* Every form control shares one height and one rhythm so a row of fields reads as
+   a single aligned block instead of a scattering of differently sized boxes.
+   44px tall, 12px gutters, and the same border/ink treatment everywhere. */
+const field =
+  "h-11 w-full rounded-xl border border-white/10 bg-felt-deep px-3 text-sm text-ivory " +
+  "transition-colors placeholder:text-mist/70 hover:border-white/20 focus:border-gold/70 " +
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-gold";
+const fieldLabel = "flex min-w-0 flex-col gap-1.5 text-sm text-ivory-dim";
+/* The button's 5px bottom lip is painted below its box, so the box is 5px shorter
+   and lifted 5px, keeping the painted edge flush with the input rows beside it. */
+const fieldButton = "mb-[5px] h-[39px] shrink-0";
 
 export default function Lobby() {
   const router = useRouter();
@@ -158,66 +168,72 @@ export default function Lobby() {
         </p>
       )}
 
-      <Panel className="mt-6 border border-gold/40 bg-gold/10 sm:flex sm:items-center sm:gap-6">
-        <div className="min-w-0 sm:flex-1">
-          <h2 className="font-display text-xl font-black">{t("用房間碼加入")}</h2>
-          <p className="mt-1 text-sm text-ivory-dim">{t("輸入朋友分享的六碼房間碼。")}</p>
-          <label className="mt-3 flex max-w-md flex-col gap-1 text-sm text-ivory-dim">
-            {t("加入時名字")}
-            <input value={joinName} maxLength={20} onChange={(e) => setJoinName(e.target.value)}
-              placeholder={t("輸入暱稱（選填）")} className={select} />
-          </label>
+      <Panel className="mt-6 border border-gold/40 bg-gold/10">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center lg:gap-8">
+          <div className="min-w-0">
+            <h2 className="font-display text-xl font-black">{t("用房間碼加入")}</h2>
+            <p className="mt-1 text-sm text-ivory-dim">{t("輸入朋友分享的六碼房間碼。")}</p>
+          </div>
+          <form className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (code.trim().length === 6) joinByCode();
+            }}>
+            <label className={fieldLabel}>
+              {t("加入時名字")}
+              <input value={joinName} maxLength={20} onChange={(e) => setJoinName(e.target.value)}
+                placeholder={t("輸入暱稱（選填）")} className={field} />
+            </label>
+            <label className={fieldLabel}>
+              {t("六碼房間碼")}
+              <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 6))}
+                placeholder="XK49AB"
+                className={`${field} tabular tracking-[0.18em] uppercase`} />
+            </label>
+            <GameButton type="submit" variant="ghost" className={`${fieldButton} whitespace-nowrap`}
+              disabled={busy !== null || code.trim().length !== 6}>
+              {t("加入")}
+            </GameButton>
+          </form>
         </div>
-        <form className="mt-3 flex min-w-0 gap-2 sm:mt-0 sm:w-80 lg:w-96" onSubmit={(e) => {
-          e.preventDefault();
-          if (code.trim().length === 6) joinByCode();
-        }}>
-          <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 6))} placeholder="XK49AB"
-            aria-label={t("六碼房間碼")}
-            className="tabular w-full min-w-0 rounded-xl border border-white/10 bg-felt-deep px-3 py-2 text-lg tracking-[0.2em] uppercase" />
-          <GameButton type="submit" variant="ghost" className="shrink-0 whitespace-nowrap"
-            disabled={busy !== null || code.trim().length !== 6}>
-            {t("加入")}
-          </GameButton>
-        </form>
       </Panel>
 
       {handSize === 13 && <fieldset className="mt-8 rounded-2xl border border-gold/40 bg-black/20 p-4 sm:p-5">
         <legend className="px-2 font-display text-xl font-black text-gold">{t("港牌設定")}</legend>
         <p className="mb-4 text-sm text-ivory-dim">{t("以下設定會用於新開的十三張房間。")}</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="flex flex-col gap-1 text-sm text-white/80">
+          <label className={fieldLabel}>
             {t("起糊番數")}
             <select value={hkMinFaan} onChange={(e) => {
               const next = Number(e.target.value);
               setHkMinFaan(next);
               setHkMaxFaan(Math.max(next, hkMaxFaan));
-            }} className={select}>
+            }} className={field}>
               {Array.from({ length: 13 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{t("{n} 番", { n })}</option>)}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-sm text-white/80">
+          <label className={fieldLabel}>
             {t("最高番數")}
             <select value={hkMaxFaan} onChange={(e) => {
               const next = Number(e.target.value);
               setHkMaxFaan(next);
               setHkMinFaan(Math.min(next, hkMinFaan));
-            }} className={select}>
+            }} className={field}>
               {Array.from({ length: 13 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{t("{n} 番", { n })}</option>)}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-sm text-white/80">
+          <label className={fieldLabel}>
             {t("計分方法")}
-            <select value={hkScoring} onChange={(e) => setHkScoring(e.target.value as "half" | "full" | "custom")} className={select}>
+            <select value={hkScoring} onChange={(e) => setHkScoring(e.target.value as "half" | "full" | "custom")} className={field}>
               <option value="half">{t("半辣")}</option>
               <option value="full">{t("全辣")}</option>
               <option value="custom">{t("自訂逐番分數")}</option>
             </select>
           </label>
-          {hkScoring !== "custom" && <label className="flex flex-col gap-1 text-sm text-white/80">
+          {hkScoring !== "custom" && <label className={fieldLabel}>
             {t("起糊番數分數（每家）")}
             <input type="number" min={1} max={1000000} step={1} value={hkMinPoints}
-              onChange={(e) => setHkMinPoints(Number(e.target.value))} className={select} />
+              onChange={(e) => setHkMinPoints(Number(e.target.value))} className={field} />
           </label>}
           <RuleSwitch label={t("花牌")} checked={hkFlowers} onChange={setHkFlowers} />
           <RuleSwitch label={t("門前清計一番")} checked={hkClosedFaan} onChange={setHkClosedFaan} />
@@ -230,7 +246,7 @@ export default function Lobby() {
                 {t("{n} 番", { n: faan })}
                 <input type="number" min={1} max={1000000} step={1} value={hkCustomPoints[faan - 1]}
                   onChange={(e) => setHkCustomPoints(hkCustomPoints.map((v, i) => i === faan - 1 ? Number(e.target.value) : v))}
-                  className={select} />
+                  className={field} />
               </label>
             ))}
           </div>
@@ -258,22 +274,22 @@ export default function Lobby() {
         <legend className="px-2 font-display text-xl font-black text-gold">{t("台牌設定")}</legend>
         <p className="mb-4 text-sm text-ivory-dim">{t("以下設定會用於新開的十六張房間。")}</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="flex flex-col gap-1 text-sm text-white/80">
+          <label className={fieldLabel}>
             {t("底分")}
             <input type="number" min={0} max={1000000} step={10} value={basePoints}
-              onChange={(e) => setBasePoints(Number(e.target.value))} className={select} />
+              onChange={(e) => setBasePoints(Number(e.target.value))} className={field} />
           </label>
-          <label className="flex flex-col gap-1 text-sm text-white/80">
+          <label className={fieldLabel}>
             {t("每台分數")}
             <input type="number" min={0} max={1000000} step={10} value={taiPoints}
-              onChange={(e) => setTaiPoints(Number(e.target.value))} className={select} />
+              onChange={(e) => setTaiPoints(Number(e.target.value))} className={field} />
           </label>
           <RuleSwitch label={t("MIGI 玩法")} checked={migiRounds > 0}
             onChange={(checked) => setMigiRounds(checked ? 1 : 0)} />
           <RuleSwitch label={t("嚦咕嚦咕")} checked={ligu} onChange={setLigu} />
-          {migiRounds > 0 && <label className="flex flex-col gap-1 text-sm text-white/80">
+          {migiRounds > 0 && <label className={fieldLabel}>
             {t("MIGI 適用圈數")}
-            <select value={migiRounds} onChange={(e) => setMigiRounds(Number(e.target.value) as 1 | 2)} className={select}>
+            <select value={migiRounds} onChange={(e) => setMigiRounds(Number(e.target.value) as 1 | 2)} className={field}>
               <option value={1}>{t("頭圈")}</option>
               <option value={2}>{t("頭二圈")}</option>
             </select>
@@ -289,10 +305,10 @@ export default function Lobby() {
         <ModeCard tone="blue" icon={Users}>
           <h2 className="font-display text-3xl font-black">{t("開一桌")}</h2>
           <p className="mt-1 text-sm font-bold text-white/85">{handSize === 13 ? t("香港十三張・{min} 番起糊", { min: hkMinFaan }) : t("台灣十六張・台數制")}</p>
-          <label className="mt-4 flex flex-col gap-1 text-sm text-white/80">
+          <label className="mt-4 flex flex-col gap-1.5 text-sm text-ivory-dim">
             {t("開桌者名字")}
             <input value={hostName} maxLength={20} onChange={(e) => setHostName(e.target.value)}
-              placeholder={t("輸入暱稱（選填）")} className={select} />
+              placeholder={t("輸入暱稱（選填）")} className={field} />
           </label>
           <fieldset className="mt-4">
             <legend className="text-sm text-white/80">{t("座位")}</legend>
@@ -303,7 +319,7 @@ export default function Lobby() {
                   onChange={(e) => {
                     const v = e.target.value;
                     setSeats(seats.map((x, j) => (j === i ? (v === "open" ? null : Number(v)) : x)));
-                  }} className={select}>
+                  }} className={field}>
                   {i === 0 && <option value="me">{t("你")}</option>}
                   <option value="open">{t("留給玩家")}</option>
                   {LEVELS.map((l) => (
@@ -314,9 +330,9 @@ export default function Lobby() {
             </div>
           </fieldset>
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-sm text-white/80">
+            <label className={fieldLabel}>
               {t("每次行動時限")}
-              <select value={timeLimit ?? "none"} className={select}
+              <select value={timeLimit ?? "none"} className={field}
                 onChange={(e) => setTimeLimit(e.target.value === "none" ? null : Number(e.target.value))}>
                 <option value={15}>{t("{n} 秒", { n: 15 })}</option>
                 <option value={30}>{t("{n} 秒", { n: 30 })}</option>
@@ -324,9 +340,9 @@ export default function Lobby() {
                 <option value="none">{t("不限時")}</option>
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-sm text-white/80">
+            <label className={fieldLabel}>
               {t("打幾圈")}
-              <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} className={select}>
+              <select value={rounds} onChange={(e) => setRounds(Number(e.target.value))} className={field}>
                 <option value={1}>{t("東風圈")}</option>
                 <option value={2}>{t("東南兩圈")}</option>
                 <option value={3}>{t("三圈")}</option>
@@ -390,19 +406,21 @@ export default function Lobby() {
 
 const REPO = "https://github.com/ShiYu0318/mAIjong";
 
+/** Toggle that sits in the same grid as the input fields: caption above, 44px control
+ *  below, so the whole row shares one baseline. */
 function RuleSwitch({ label, checked, onChange }: {
   label: string; checked: boolean; onChange: (checked: boolean) => void;
 }) {
   const t = useT();
   return (
-    <label className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-felt-deep px-3 py-2 text-sm text-ivory">
-      <span className="font-bold">{label}</span>
-      <span className="flex items-center gap-2">
+    <label className="flex min-w-0 flex-col gap-1.5 text-sm text-ivory-dim">
+      <span>{label}</span>
+      <span className="flex h-11 items-center justify-between gap-3 rounded-xl border border-white/10 bg-felt-deep px-3 text-sm text-ivory transition-colors hover:border-white/20">
         <span className="text-xs text-mist">{t(checked ? "開啟" : "關閉")}</span>
         <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)}
           aria-label={label} className="peer sr-only" />
-        <span aria-hidden="true" className={`relative h-7 w-12 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-gold ${checked ? "bg-jade" : "bg-white/25"}`}>
-          <span className={`absolute top-1 left-1 size-5 rounded-full bg-ivory shadow transition-transform ${checked ? "translate-x-5" : ""}`} />
+        <span aria-hidden="true" className={`relative h-6 w-11 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-gold ${checked ? "bg-jade" : "bg-white/25"}`}>
+          <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-ivory shadow transition-transform ${checked ? "translate-x-5" : ""}`} />
         </span>
       </span>
     </label>
