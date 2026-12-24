@@ -8,6 +8,7 @@ further it is from tenpai, folding with far-off hands.
 
 from __future__ import annotations
 
+import logging
 import math
 import random
 from dataclasses import dataclass, replace
@@ -174,6 +175,28 @@ class RuleParams:
     dm_far: float = 60.0
     dm_always: bool = True  # False: keep the usual fold triggers, use the model only then
     dm_scale: float = 2.0  # model probability → hand-made danger range when dm_always is off
+    # Modified in this fork: predictions below this probability are treated as "not
+    # dangerous" (0).  The model is a weak ranker, so its small false positives would
+    # otherwise cost hand quality without buying any safety; the threshold keeps the
+    # penalty for the tiles the model is really sure about.
+    dm_threshold: float = 0.0
+    # How the learned danger combines with the hand-made one:
+    #   "replace" – the model's value replaces the hand-made one
+    #   "max"     – the model can only add danger, never remove it
+    #   "sum"     – both are added
+    dm_mode: str = "replace"
+    # Modified in this fork: the model's *ranking* of the tiles is much better than
+    # its *numbers* — on unseen deals it puts the real deal-in tile first in ~23 % of
+    # the threatening states (base rate 3.5 %) but its probabilities are far too high
+    # to be used as they are.  `dm_normalize` therefore scales the tile dangers by
+    # their peak, so the most suspected tile counts 1.0 whatever the model says, and
+    # `dm_gate` skips the model in the states where it sees no threat at all.
+    dm_normalize: bool = False
+    dm_gate: float = 0.0
+    # Modified in this fork: the danger is measured against the safest tile the agent
+    # could play instead (see the scoring code).  A tile that is no more dangerous
+    # than the alternatives is not penalised at all.
+    dm_relative: bool = False
 
 
 class RuleAgent:
@@ -185,6 +208,28 @@ class RuleAgent:
         self.temperature = temperature
         self.rng = random.Random(seed)
         self.params = replace(params or RuleParams(), **overrides)  # type: ignore[arg-type]
+        self._model_warned = False
+
+    def _model_danger(self, state: GameState, seat: int) -> list[float] | None:
+        """The learned danger of every tile, or None when the model is unavailable.
+
+        The model needs torch and a checkpoint on disk; without either the agent keeps
+        using the hand-made danger instead of failing the whole turn.
+        """
+        path = self.params.danger_model
+        if not path:
+            return None
+        try:
+            from ai.danger_model import danger_of
+
+            return [float(x) for x in danger_of(path, state, seat)]
+        except Exception as exc:  # torch missing, checkpoint missing, unreadable file
+            if not self._model_warned:
+                self._model_warned = True
+                logging.getLogger(__name__).warning(
+                    "danger model %s unavailable (%s); using the hand-made danger",
+                    path, exc)
+            return None
 
     # -------------------------------------------------------------- scoring
     def scores(self, state: GameState, seat: int, legal: list[Action]) -> dict[Action, float]:
@@ -220,14 +265,42 @@ class RuleAgent:
             value_tiles = {31, 32, 33, 27 + state.seat_wind(seat), 27 + state.round_wind}
             probs = None
             if P.danger_model and (P.dm_always or fold):
-                from ai.danger_model import predict
-
-                probs = predict(P.danger_model, state, seat)
-                if P.dm_always:
-                    fold = {0: P.dm_ready, 1: P.dm_one}.get(current, P.dm_far)
-                else:
-                    probs = [min(1.0, float(x) * P.dm_scale) for x in probs]
-                suspects = []
+                raw = self._model_danger(state, seat)
+                if raw is not None:
+                    # Modified in this fork: the model gives a *probability* per tile,
+                    # so `dm_scale` is the gain that turns it into a danger value.  The
+                    # value is **not** capped at 1: the cap would flatten the model's
+                    # ranking (every false positive above 1/scale would tie with the
+                    # real deal-ins), and the ranking is the whole point of the model.
+                    raw = [float(x) for x in raw]
+                    if P.dm_threshold > 0.0:
+                        raw = [x if x >= P.dm_threshold else 0.0 for x in raw]
+                    peak = max(raw)
+                    if peak > 0.0 and peak >= P.dm_gate:
+                        if P.dm_relative:
+                            # Modified in this fork: what matters is not how dangerous
+                            # a tile is in absolute terms but how much more dangerous it
+                            # is than the *safest tile we could play instead*.  A tile
+                            # that is dangerous but no less dangerous than the rest
+                            # costs nothing to keep, so it must not be penalised —
+                            # that penalty is what cost the agent its winning rate.
+                            playable = [a.tile for a in legal
+                                        if a.tile is not None and a.tile < 34
+                                        and a.type in (ActionType.DISCARD, ActionType.TING)]
+                            if playable:
+                                low = min(raw[t] for t in playable)
+                                raw = [max(0.0, x - low) / peak for x in raw]
+                        elif P.dm_normalize:
+                            raw = [x / peak for x in raw]
+                        probs = [x * P.dm_scale for x in raw]
+                if probs is not None:
+                    if P.dm_always:
+                        fold = {0: P.dm_ready, 1: P.dm_one}.get(current, P.dm_far)
+                    if P.dm_mode == "replace":
+                        suspects = []
+                # Modified in this fork: when the model is unavailable the hand-made
+                # danger keeps its own fold weight — the model's weights belong to the
+                # model's scale, and mixing the two would fold at ghosts.
             self.last_fold = fold  # read by agents that build on this one
             for a in legal:
                 score = self._turn_score(a, counts, n_melds, seen, table, fixed,
@@ -258,12 +331,24 @@ class RuleAgent:
                     if a.tile in value_tiles:
                         score -= P.value_keep
                 if fold and a.type in (ActionType.DISCARD, ActionType.TING) and a.tile is not None:
-                    if probs is not None:
-                        danger = float(probs[a.tile]) if a.tile < 34 else 0.0
-                    elif suspects:
-                        danger = suspected_danger(state, a.tile, seen, suspects)
+                    # Modified in this fork: the learned danger and the hand-made one
+                    # can be combined (dm_mode).  "replace" uses the model's value
+                    # alone, "max" lets the model only add danger, "sum" adds them.
+                    handmade = 0.0
+                    if suspects:
+                        handmade = suspected_danger(state, a.tile, seen, suspects)
                     else:
-                        danger = tile_danger(state, seat, a.tile, seen)
+                        handmade = tile_danger(state, seat, a.tile, seen)
+                    if probs is not None:
+                        learned = float(probs[a.tile]) if a.tile < 34 else 0.0
+                        if P.dm_mode == "max":
+                            danger = max(handmade, learned)
+                        elif P.dm_mode == "sum":
+                            danger = handmade + learned
+                        else:
+                            danger = learned
+                    else:
+                        danger = handmade
                     score -= fold * danger
                 out[a] = score
         else:

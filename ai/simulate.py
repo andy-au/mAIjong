@@ -32,14 +32,17 @@ def register_agent(prefix: str, factory: AgentFactory) -> None:
 
 
 def tuned_params(path: str | None) -> Any:
-    """RuleParams saved by ai.training.tune (checkpoints/rule_tuned.json by default)."""
+    """RuleParams saved by ai.training.tune (checkpoints/rule_tuned.json by default).
+
+    Both shapes are accepted: {"params": {...}} (the tuner) and a flat {...} (CEM's best.json).
+    """
     import json
     from pathlib import Path
 
     from ai.agents.rule_agent import RuleParams
 
     data = json.loads(Path(path or "checkpoints/rule_tuned.json").read_text())
-    return RuleParams(**data["params"])
+    return RuleParams(**(data.get("params", data)))
 
 
 def make_agent(spec: str, seed: int) -> Agent:

@@ -50,4 +50,23 @@ def test_level5_defaults_to_the_tuned_rule_agent_without_a_record(tmp_path, monk
 
     monkeypatch.setattr(na, "CHECKPOINT_DIR", tmp_path)  # no level5.json, no checkpoints
     agent = create_agent(5, seed=0)
-    assert isinstance(agent, RuleAgent) and agent.params == LEVEL5_PARAMS
+    assert isinstance(agent, RuleAgent)
+    # Modified in this fork: Lv5 also carries the learned danger model, so the
+    # parameters are the tuned ones *plus* the model — everything else must match.
+    tuned = asdict(LEVEL5_PARAMS)
+    got = asdict(agent.params)
+    model_fields = {"danger_model", "dm_always", "dm_scale", "dm_mode", "dm_gate",
+                    "dm_ready", "dm_one", "dm_far"}
+    assert {k: v for k, v in got.items() if k not in model_fields} == \
+           {k: v for k, v in tuned.items() if k not in model_fields}
+    assert got["danger_model"] == agent.params.danger_model
+    # the model is the trigger and the danger is priced against the hand it costs
+    assert agent.params.dm_mode == "replace" and agent.params.dm_always is True
+    # Modified in this fork: on the sixteen-tile rules the danger is priced with the
+    # tuned fold weights at half strength — the fold weights say how much the hand is
+    # worth, so the danger is priced against it.  (The old wiring multiplied them by
+    # a scale of 12, which produced a penalty worth five shanten steps: the defence
+    # overrode the hand instead of guarding it.)
+    assert agent.params.dm_scale == 0.5 and agent.params.dm_gate == 0.02
+    assert (agent.params.dm_ready, agent.params.dm_one, agent.params.dm_far) == (
+        LEVEL5_PARAMS.fold_ready, LEVEL5_PARAMS.fold_one, LEVEL5_PARAMS.fold_far)

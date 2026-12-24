@@ -42,6 +42,21 @@ LV5_SPEC = ("rulex:w_shanten=9.7702,w_live=0.1157,honor_discard=0.0273,ting_bonu
             "late_wall=23,fold_late_near=1.2127,fold_late_far=2.885,threat_melds=4,"
             "threat_turn=0,threat_scale=0.4836")
 
+
+def _lv5_spec() -> str:
+    """The tuned Lv5 parameters, plus the learned danger model when the repository has it.
+
+    Modified in this fork: the ladder should rate the bot that actually plays -- with
+    the *same* defence wiring the player gets.  Hand-writing the wiring here would
+    drift from `ai.agents.danger_wiring`, and a different price is a different bot.
+    """
+    from dataclasses import asdict
+
+    from ai.agents import LEVEL5_PARAMS, danger_wiring
+    from ai.training.tune import spec
+
+    return spec(asdict(danger_wiring(LEVEL5_PARAMS, 16)))
+
 # name -> agent spec; every checkpoint kept in the repository plus the built-in bots
 DEFAULT_POOL: dict[str, str] = {
     "random": "random",
@@ -50,7 +65,7 @@ DEFAULT_POOL: dict[str, str] = {
     "lv4": "lv4",
     "rule": "rule",
     "tuned": "tuned",
-    "lv5": LV5_SPEC,
+    "lv5": _lv5_spec(),
     "bc_v1": "bc:checkpoints/bc_v1.pt",
     "bc_v2": "bc:checkpoints/bc_v2.pt",
     "bc_v3": "bc:checkpoints/bc_v3.pt",
