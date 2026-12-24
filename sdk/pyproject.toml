@@ -9,7 +9,8 @@
 [project]
 name = "taiwan-mahjong-sdk"
 version = "1.0.0"
-description = "Build, train and submit Taiwanese 16-tile mahjong agents for the mAIjong platform."
+description = "Build, train and submit mahjong agents for the mAIjong platform (Taiwanese 16-tile and Hong Kong 13-tile tables)."
+readme = "README.md"
 # Upstream declared ">=3.10", but the engine uses enum.StrEnum (3.11+) and the
 # engine itself requires 3.12. Corrected to match.
 requires-python = ">=3.12"
@@ -19,6 +20,7 @@ dependencies = ["taiwan-mahjong-engine>=0.1"]
 classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
     "Topic :: Games/Entertainment :: Board Games",
 ]
 

@@ -34,7 +34,7 @@ def points_for_faan(faan: int, rules: ScoringRules) -> int:
     steps = faan - rules.hk_min_faan
     if rules.hk_scoring == "full":
         factor = 2 ** steps
-        return rules.hk_min_points * factor
+        return int(rules.hk_min_points * factor)
     if rules.hk_scoring != "half":
         raise ValueError("Hong Kong scoring must be half, full, or custom")
     # Preserve the traditional 3→4 double, then 4→5 ×1.5, 5→6 ×4/3 ...
@@ -150,10 +150,11 @@ def _regular(ctx: WinContext, d: Decomposition) -> list[TaiItem]:
         items.append(_item("H16", 3))
     if len(suits) == 1 and not honors:
         items.append(_item("H18", 7))
-    if not ctx.melds and len([g for g in d.groups if g.kind == TRI]) == 4 and (
-        ctx.self_draw or any(p.shape is WaitShape.TANKI for p in placements(d, ctx.win_tile))
-    ):
-        items.append(_item("H19", 8))
+    if not ctx.melds and len([g for g in d.groups if g.kind == TRI]) == 4:
+        tanki = ctx.win_tile is not None and any(
+            p.shape is WaitShape.TANKI for p in placements(d, ctx.win_tile))
+        if ctx.self_draw or tanki:
+            items.append(_item("H19", 8))
     return items
 
 
@@ -174,6 +175,38 @@ def score_hk(ctx: WinContext) -> HandScore:
     return HandScore(max(candidates, key=lambda items: sum(i.tai for i in items)), True)
 
 
+def _shares(ctx: WinContext, rules: ScoringRules, unit: int) -> dict[int, int]:
+    """Who pays what, in shares of one unit.
+
+    Hong Kong tables pay one share from each of the three players on a self
+    draw (three shares in total) and two shares from the discarder on a
+    discard win (全銃).  半銃 tables spread the discard win: the discarder pays
+    two shares and the two others pay one each.
+
+    搶槓 is a discard win by the player who declared the kong, not a self
+    draw, so the kong adder pays.
+    """
+    self_draw = ctx.self_draw or ctx.flower_win is not None
+    if self_draw:
+        shares = {p: unit for p in range(4) if p != ctx.winner}
+    else:
+        loser = ctx.loser
+        if loser is None:
+            raise ValueError("a discard win needs the discarder who discarded it")
+        if rules.hk_discard_mode == "half":
+            shares = {p: unit for p in range(4) if p != ctx.winner}
+            shares[loser] += unit
+        elif rules.hk_discard_mode == "full":
+            shares = {loser: unit * 2}
+        else:
+            raise ValueError("Hong Kong discard mode must be full or half")
+    # 包牌責任: the player who took responsibility pays the whole win, and the
+    # other two pay nothing.  The Hong Kong rule book limits 包 to a self draw.
+    if ctx.bao_by is not None and (self_draw or rules.hk_bao_covers_discard):
+        shares = {ctx.bao_by: sum(shares.values())}
+    return shares
+
+
 def settle_hk(ctx: WinContext, rules: ScoringRules) -> Settlement:
     ctx = replace(ctx, hk_flowers=rules.hk_flowers,
                   hk_closed_faan=rules.hk_closed_faan)
@@ -182,14 +215,10 @@ def settle_hk(ctx: WinContext, rules: ScoringRules) -> Settlement:
     if faan < rules.hk_min_faan:
         raise ValueError(f"Hong Kong mahjong requires at least {rules.hk_min_faan} faan")
     unit = points_for_faan(faan, rules)
+    shares = _shares(ctx, rules, unit)
     payments = [0, 0, 0, 0]
-    payers = [p for p in range(4) if p != ctx.winner] if (
-        ctx.self_draw or ctx.rob_kong or ctx.flower_win is not None
-    ) else [ctx.loser]
-    assert all(p is not None for p in payers)
-    amounts = {int(p): unit if len(payers) == 3 else unit * 2 for p in payers}
-    for p, amount in amounts.items():
-        payments[p] -= amount
+    for payer, amount in shares.items():
+        payments[payer] -= amount
         payments[ctx.winner] += amount
-    return Settlement(ctx.winner, [int(p) for p in payers], score.items, 0,
-                      {p: faan for p in amounts}, payments)
+    return Settlement(ctx.winner, sorted(shares), score.items, 0,
+                      {p: faan for p in shares}, payments)

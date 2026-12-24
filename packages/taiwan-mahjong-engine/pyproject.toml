@@ -13,7 +13,8 @@
 [project]
 name = "taiwan-mahjong-engine"
 version = "0.1.0"
-description = "Taiwanese 16-tile mahjong rule engine used by mAIjong."
+description = "Mahjong rule engine used by mAIjong: Taiwanese 16-tile (tai) and Hong Kong 13-tile (faan) rules."
+readme = "README.md"
 # Upstream declared ">=3.10", but engine/actions.py and engine/hand.py use enum.StrEnum
 # (3.11+), so a 3.10 install would fail at import time. Corrected to match the root
 # project's requirement.
@@ -21,6 +22,12 @@ requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 authors = [{ name = "ShiYu Huang (黃士育)" }]
 dependencies = []
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Games/Entertainment :: Board Games",
+]
 
 [build-system]
 requires = ["hatchling"]

@@ -64,6 +64,7 @@ export default function RoomPage() {
   }, [handOver, played]);
   const seat = useGame((s) => s.seat);
   const error = useGame((s) => s.error);
+  const declareBao = useGame((s) => s.declareBao);
   const t = useT();
   const [tableRef, layout] = useTableLayout(room?.config.hand_size ?? 16);
   useTableKeys();
@@ -128,6 +129,12 @@ export default function RoomPage() {
   }
 
   const names = (room?.seats ?? []).map((s, i) => (s ? localName(s.name) : t("座位 {n}", { n: i + 1 })));
+  // 包牌責任: only a 13-tile table that allows 包 may cover another player, and
+  // only a player who is still uncovered can be offered.
+  const canBao = (target: number) => Boolean(
+    room && view && room.config.hand_size === 13 && room.config.hk_bao
+    && view.phase !== "ENDED" && target !== seat
+    && view.bao?.[String(target)] === undefined);
 
   if (room?.status === "WAITING" || (!view && room)) {
     return room.status === "WAITING" ? <WaitingRoom room={room} seat={seat} /> : <Loading />;
@@ -144,7 +151,10 @@ export default function RoomPage() {
           {layout && view && (
             <TableHud g={layout} view={view} names={names}
               roundNumber={((view.dealer - (room.match?.first_dealer ?? view.dealer) + 4) % 4) + 1}
-              timeLimit={room.config.time_limit} />
+              timeLimit={room.config.time_limit}
+              baoBy={view.bao}
+              canBao={canBao}
+              onBao={declareBao} />
           )}
           <h1 className="sr-only">雀龍 Powered by 麥缯</h1>
           <div className="mahjong-top-controls absolute top-7 right-7 z-30 flex items-start gap-2 max-sm:top-4 max-sm:right-4">

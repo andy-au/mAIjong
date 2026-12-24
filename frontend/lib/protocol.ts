@@ -50,6 +50,8 @@ export interface HandResult {
   tai_by_payer?: Record<string, number>;
   payments: number[];
   reason?: string;
+  /** the player who covered this hand (包牌責任), if any */
+  bao_by?: number | null;
 }
 
 export interface GameView {
@@ -73,6 +75,8 @@ export interface GameView {
   players: PlayerView[];
   you: number | null;
   result: HandResult | null;
+  /** 包牌責任: covered seat (as a string key) -> the player who offered to cover */
+  bao?: Record<string, number>;
 }
 
 export interface SeatInfo {
@@ -106,6 +110,12 @@ export interface RoomInfo {
     hk_custom_points: number[];
     hk_flowers: boolean;
     hk_closed_faan: boolean;
+    /** "full" 全銃 (the discarder pays everything) / "half" 半銃 (the others help) */
+    hk_discard_mode: "full" | "half";
+    /** 包牌責任: a player may cover another player's win */
+    hk_bao: boolean;
+    /** whether a 包 also covers a discard win */
+    hk_bao_covers_discard: boolean;
     time_limit: number | null;
     rounds: number;
     base_points: number;

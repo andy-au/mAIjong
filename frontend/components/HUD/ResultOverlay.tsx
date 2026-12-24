@@ -344,7 +344,12 @@ export function ResultOverlay({ names }: { names: string[] }) {
             {stage >= 3 && (
               <>
                 {isHk && <p className="mt-5 rounded-xl border border-gold/30 bg-gold/10 px-4 py-2 text-center text-sm font-bold text-ivory">
-                  {win.payments.filter((amount) => amount < 0).length > 1
+                  {win.bao_by !== null && win.bao_by !== undefined
+                    ? t("包牌：{who} 負全責，付 {points} 分。", {
+                      who: names[win.bao_by] ?? "",
+                      points: Math.abs(win.payments[win.bao_by] ?? 0),
+                    })
+                    : win.payments.filter((amount) => amount < 0).length > 1
                     ? t("自摸：每家付 {each} 分，合計 {total} 分。", {
                       each: Math.abs(win.payments.find((amount) => amount < 0) ?? 0),
                       total: win.payments[win.winner],
@@ -356,9 +361,12 @@ export function ResultOverlay({ names }: { names: string[] }) {
                 </p>}
                 <Payments payments={win.payments} taiByPayer={win.tai_by_payer} winner={win.winner} names={names} mySeat={mySeat} isHk={isHk} />
                 {roomConfig && <p className="mt-2 text-center text-xs text-mist">{isHk
-                  ? t("港牌：{min} 番起糊，{mode}計分；出銃一人付雙份，自摸三家各付一份。", {
+                  ? t("港牌：{min} 番起糊，{mode}計分；{discard}；自摸三家各付一份。", {
                     min: roomConfig.hk_min_faan,
                     mode: t(roomConfig.hk_scoring === "half" ? "半辣" : roomConfig.hk_scoring === "full" ? "全辣" : "自訂"),
+                    discard: roomConfig.hk_discard_mode === "half"
+                      ? t("半銃：放銃者付雙份，其餘兩家各付一份")
+                      : t("全銃：放銃者付雙份，其餘兩家不用付"),
                   })
                   : t("每家付款＝底分 {base}＋台數×每台 {tai} 分", {
                     base: roomConfig.base_points, tai: roomConfig.tai_points,

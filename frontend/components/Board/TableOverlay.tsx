@@ -141,8 +141,14 @@ function TablePortrait({ name, size, active }: { name: string; size: number; act
 }
 
 /** Seat panels, the centre compass and call stamps, drawn over the canvas. */
-export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null }: {
+export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
+  baoBy, canBao, onBao }: {
   g: TableLayout; view: GameView; names: string[]; roundNumber?: number; timeLimit?: number | null;
+  /** covered seat (as a string key) -> the player who offered to cover */
+  baoBy?: Record<string, number>;
+  /** whether this seat may still be covered by me */
+  canBao?: (seat: number) => boolean;
+  onBao?: (seat: number) => void;
 }) {
   const t = useT();
   const effects = useGame((s) => s.effects);
@@ -158,7 +164,7 @@ export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null }: 
         const name = names[p.seat] ?? `#${p.seat + 1}`;
         return (
           <Abs key={p.seat} x={pos.x} y={pos.y}>
-            <div data-seat-panel={rel} aria-label={name} className={`table-seat-card flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors duration-300 ${
+            <div data-seat-panel={rel} aria-label={name} className={`table-seat-card relative flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors duration-300 ${
               acting ? "ring-2 ring-[#e5b760]" : ""}`} style={{ width: g.compact ? 112 : 144, height: g.compact ? 34 : 44 }}>
               <TablePortrait name={name} size={g.compact ? 24 : 30} active={acting && !clock} />
               <div className="min-w-0 flex-1 leading-tight">
@@ -176,8 +182,18 @@ export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null }: 
                   {view.dealer === p.seat && <span className="rounded bg-zhong px-0.5 text-[9px] font-black">{t("莊")}</span>}
                   {view.break_seat === p.seat && <span className="rounded bg-gold px-0.5 text-[9px] font-black text-ink">開牌</span>}
                   {p.declared_ting && <span className="rounded bg-pink px-0.5 text-[9px] font-black">{t("MIGI")}</span>}
+                  {baoBy?.[String(p.seat)] !== undefined && (
+                    <span className="rounded bg-gold px-0.5 text-[9px] font-black text-ink">{t("包")}</span>
+                  )}
                 </div>
               </div>
+              {onBao && canBao?.(p.seat) && (
+                <button type="button" onClick={() => onBao(p.seat)}
+                  aria-label={t("包 {who} 的胡", { who: name })}
+                  className="pointer-events-auto absolute -top-1.5 -right-1.5 rounded-full border border-gold bg-[#10251e] px-1.5 py-0.5 text-[9px] font-black text-gold shadow">
+                  {t("包")}
+                </button>
+              )}
             </div>
           </Abs>
         );

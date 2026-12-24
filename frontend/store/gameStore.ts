@@ -108,6 +108,8 @@ interface GameState {
   setDealStep: (step: number) => void;
   finishDeal: () => void;
   requestHint: () => void;
+  /** 包牌責任: offer to cover another player's win */
+  declareBao: (target: number) => void;
   closeHint: () => void;
   dismissResult: () => void;
   confirmResult: () => void;
@@ -211,6 +213,10 @@ export const useGame = create<GameState>((set, get) => ({
     get().sender?.({ type: "HINT_REQUEST" });
   },
   closeHint: () => set({ hint: null }),
+  declareBao: (target: number) => {
+    set({ error: null });
+    get().sender?.({ type: "BAO", payload: { target } });
+  },
   sendChat: (message) => {
     const text = message.trim();
     if (text) get().sender?.({ type: "CHAT", payload: { message: text } });

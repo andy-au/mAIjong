@@ -31,6 +31,9 @@ export function RoomRules({ room, onClose }: { room: RoomInfo; onClose: () => vo
               <p>計分：<strong>{{ half: "半辣", full: "全辣", custom: "自訂" }[config.hk_scoring]}</strong></p>
               <p>花牌：<strong>{config.hk_flowers ? "開" : "關"}</strong></p>
               <p>門前清一番：<strong>{config.hk_closed_faan ? "計" : "不計"}</strong></p>
+              <p>出銃支付：<strong>{config.hk_discard_mode === "half" ? "半銃" : "全銃"}</strong></p>
+              <p>包牌責任：<strong>{config.hk_bao ? "開" : "關"}</strong>
+                {config.hk_bao && <>（{config.hk_bao_covers_discard ? "包自摸及出銃" : "只包自摸"}）</>}</p>
             </div>
             <p className="mt-5 font-bold">番數分數表</p>
             <div className="mt-2 overflow-x-auto rounded-lg border border-white/15">

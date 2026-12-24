@@ -96,6 +96,15 @@ class ScoringRules:
     hk_custom_points: tuple[int, ...] = ()
     hk_flowers: bool = True
     hk_closed_faan: bool = True
+    #: "full" 全銃 — the discarder pays every share; "half" 半銃 — the discarder
+    #: pays two shares and the two others pay one each.
+    hk_discard_mode: str = "full"
+    #: Modified in this fork: 包牌責任 — a player may take responsibility for
+    #: another player's win.
+    hk_bao: bool = True
+    #: The Hong Kong rule book limits 包 to a self draw; tables that also cover a
+    #: discard win can turn this on.
+    hk_bao_covers_discard: bool = False
 
     @property
     def meld_target(self) -> int:
@@ -151,6 +160,9 @@ class WinContext:
     hand_size: int = 16
     hk_flowers: bool = True
     hk_closed_faan: bool = True
+    # Modified in this fork: the player who declared 包 for this hand and
+    # therefore pays it (Hong Kong 13-tile tables only).
+    bao_by: int | None = None
 
 
 @dataclass
@@ -371,6 +383,8 @@ def _single_wait(ctx: WinContext, counts: list[int], n_melds: int) -> bool:
     only waits for a tile the melds have taken is not a single wait.
     """
     before = list(counts)
+    if ctx.win_tile is None:
+        return False
     before[ctx.win_tile] -= 1
     return winning_tiles(before, n_melds, meld_counts(ctx.melds),
                          (ctx.hand_size - 1) // 3) == [ctx.win_tile]

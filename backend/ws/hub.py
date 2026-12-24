@@ -44,6 +44,7 @@ from engine.game import (
     Phase,
     acting_players,
     apply_action,
+    declare_bao,
     get_legal_actions,
 )
 from engine.match import MatchState, finish_hand, new_match, ranks, start_hand
@@ -72,6 +73,10 @@ class RoomConfig:
     hk_custom_points: tuple[int, ...] = ()
     hk_flowers: bool = True
     hk_closed_faan: bool = True
+    # "full" 全銃 / "half" 半銃, and 包牌責任 (see engine.hk_score)
+    hk_discard_mode: str = "full"
+    hk_bao: bool = True
+    hk_bao_covers_discard: bool = False
     time_limit: float | None = 30.0
     rounds: int = 1
     base_points: int = 100
@@ -165,6 +170,8 @@ class Room:
         self.score_history: list[dict[str, Any]] = []
         self.round_result: tuple[str, dict[str, Any]] | None = None
         self.quick_ratings: list[float] = []  # ratings of people who joined a quick match
+        # 包牌責任 declarations of the current hand: (covering player, covered player)
+        self.bao_decls: list[tuple[int, int]] = []
         self._dirty = False
         self._writer_task: asyncio.Task[None] | None = None
         for i, lvl in enumerate(config.bot_levels):
@@ -227,6 +234,8 @@ class Room:
                 "hk_scoring": cfg.hk_scoring, "hk_min_points": cfg.hk_min_points,
                 "hk_custom_points": list(cfg.hk_custom_points),
                 "hk_flowers": cfg.hk_flowers, "hk_closed_faan": cfg.hk_closed_faan,
+                "hk_discard_mode": cfg.hk_discard_mode, "hk_bao": cfg.hk_bao,
+                "hk_bao_covers_discard": cfg.hk_bao_covers_discard,
                 "base_points": cfg.base_points, "tai_points": cfg.tai_points,
                 "migi_rounds": cfg.migi_rounds, "ligu": cfg.ligu,
                 "tai_cap": cfg.tai_cap, "profile": cfg.profile,
@@ -344,6 +353,8 @@ class Room:
                 hk_scoring=cfg.hk_scoring, hk_min_points=cfg.hk_min_points,
                 hk_custom_points=cfg.hk_custom_points,
                 hk_flowers=cfg.hk_flowers, hk_closed_faan=cfg.hk_closed_faan,
+                hk_discard_mode=cfg.hk_discard_mode, hk_bao=cfg.hk_bao,
+                hk_bao_covers_discard=cfg.hk_bao_covers_discard,
             ),
         )
         self.status = "IN_GAME"
@@ -356,6 +367,7 @@ class Room:
 
     async def _new_hand(self) -> None:
         assert self.match is not None
+        self.bao_decls.clear()
         self.result_confirmed.clear()
         self.result_deadline = None
         self.renewal_open = False
@@ -428,8 +440,9 @@ class Room:
             elif kind == "READY":
                 await self._sync_one(seat, None)
             elif kind == "CONFIRM_RESULT":
-                if self.status == "ROUND_END" and self.seats[seat] is not None \
-                        and not self.seats[seat].is_bot \
+                seat_state = self.seats[seat]
+                if self.status == "ROUND_END" and seat_state is not None \
+                        and not seat_state.is_bot \
                         and (not self.match or not self.match.finished or self.renewal_open):
                     if seat not in self.result_confirmed:
                         self.result_confirmed.add(seat)
@@ -447,6 +460,8 @@ class Room:
                     await self._broadcast("RESULT_CONFIRMATIONS", self._result_wait())
                     if self._required_confirmations() <= self.result_confirmed:
                         await self._advance_hand_locked()
+            elif kind == "BAO":
+                await self._bao(seat, payload)
             elif kind == "HINT_REQUEST":
                 await self._hint(seat)
             else:
@@ -477,6 +492,33 @@ class Room:
         await self._send_seat(seat, "HINT_RESULT", {
             "candidates": cands, "explanation": text, "remaining": remaining,
         })
+
+    async def _bao(self, seat: int, payload: dict[str, Any]) -> None:
+        """包牌責任: offer to cover another player's win (Hong Kong tables only)."""
+        if self.game is None or self.status != "IN_GAME":
+            await self._error(seat, "INVALID_ACTION", "no game in progress")
+            return
+        raw_target = payload.get("target")
+        if raw_target is None:
+            await self._error(seat, "INVALID_ACTION", "bad target seat")
+            return
+        try:
+            target = int(raw_target)
+        except (TypeError, ValueError):
+            await self._error(seat, "INVALID_ACTION", "bad target seat")
+            return
+        try:
+            self.game = declare_bao(self.game, seat, target)
+        except IllegalAction as exc:
+            await self._error(seat, "BAO_REJECTED", str(exc))
+            return
+        self.bao_decls.append((seat, target))
+        await self._broadcast("BAO", {"target": target, "bao_by": seat})
+        # publish the new state without touching the turn clock
+        for target_ws, target_seat in self._audience():
+            await self._send(target_ws, "STATE_UPDATE", masked_state(self.game, target_seat))
+        await self._publish_view()
+        self._persist()
 
     async def _human_action(self, seat: int, payload: dict[str, Any]) -> None:
         if self.game is None or self.status != "IN_GAME":
@@ -869,6 +911,7 @@ class Room:
 
     def snapshot(self) -> dict[str, Any]:
         return {
+            "bao_decls": [list(d) for d in self.bao_decls],
             "id": self.id, "code": self.code, "kind": self.kind, "host_id": self.host_id,
             "host_seat": self.host_seat, "renewal_open": self.renewal_open,
             "score_history": self.score_history,
@@ -944,12 +987,15 @@ class Room:
         raw_result = snap.get("round_result")
         self.round_result = (raw_result[0], raw_result[1]) if raw_result else None
         self.quick_ratings = list(snap.get("quick_ratings") or [])
+        self.bao_decls = [(int(a), int(b)) for a, b in snap.get("bao_decls") or []]
         if self.status == "IN_GAME" and self.match is not None and self.hand_seed is not None:
             g = start_hand(self.match, seed=self.hand_seed)
             if snap.get("game_id"):
                 g = dataclasses.replace(g, game_id=snap["game_id"])  # replays stay linked
             for seat, aid in snap["actions"]:
                 g, _ = apply_action(g, seat, decode_action(aid))
+            for bao_by, target in snap.get("bao_decls") or []:
+                g.bao[int(target)] = int(bao_by)
             self.game = g
             self.actions = [list(a) for a in snap["actions"]]
         self.version += 1

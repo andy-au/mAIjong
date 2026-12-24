@@ -41,6 +41,9 @@ class ConfigIn(BaseModel):
     hk_custom_points: tuple[int, ...] = ()
     hk_flowers: bool = True
     hk_closed_faan: bool = True
+    hk_discard_mode: Literal["full", "half"] = "full"
+    hk_bao: bool = True
+    hk_bao_covers_discard: bool = False
     time_limit: float | None = Field(30, description="seconds per action; null = unlimited")
     rounds: int = Field(1, ge=1, le=4)
     base_points: int = Field(100, ge=0, le=1000000)

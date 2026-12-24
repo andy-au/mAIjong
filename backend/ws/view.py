@@ -64,6 +64,8 @@ def masked_state(s: GameState, seat: int | None, reveal_all: bool = False) -> di
         "last_discard": list(s.last_discard) if s.last_discard else None,
         "last_draw": s.last_draw if seat == s.turn else None,
         "acting": acting_players(s),
+        # 包牌責任 is announced, so every seat may see who covers whom.
+        "bao": {str(target): payer for target, payer in s.bao.items()},
         "players": players,
         "you": seat,
         "result": s.result,

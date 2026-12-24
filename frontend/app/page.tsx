@@ -65,12 +65,17 @@ export default function Lobby() {
     [2, 4, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384]);
   const [hkFlowers, setHkFlowers] = useState(true);
   const [hkClosedFaan, setHkClosedFaan] = useState(true);
+  const [hkDiscardMode, setHkDiscardMode] = useState<"full" | "half">("full");
+  const [hkBao, setHkBao] = useState(true);
+  const [hkBaoCoversDiscard, setHkBaoCoversDiscard] = useState(false);
   const [seats, setSeats] = useState<(number | null)[]>([null, 3, 3, 3]);
   const hkConfig = {
     hk_min_faan: hkMinFaan, hk_max_faan: hkMaxFaan,
     hk_scoring: hkScoring, hk_min_points: hkMinPoints,
     hk_custom_points: hkScoring === "custom" ? hkCustomPoints : [],
     hk_flowers: hkFlowers, hk_closed_faan: hkClosedFaan,
+    hk_discard_mode: hkDiscardMode, hk_bao: hkBao,
+    hk_bao_covers_discard: hkBaoCoversDiscard,
   };
   const hkValid = Number.isInteger(hkMinFaan) && Number.isInteger(hkMaxFaan)
     && hkMinFaan >= 1 && hkMaxFaan <= 13 && hkMaxFaan >= hkMinFaan
@@ -235,8 +240,21 @@ export default function Lobby() {
             <input type="number" min={1} max={1000000} step={1} value={hkMinPoints}
               onChange={(e) => setHkMinPoints(Number(e.target.value))} className={field} />
           </label>}
+          <label className={fieldLabel}>
+            {t("出銃支付")}
+            <select value={hkDiscardMode}
+              onChange={(e) => setHkDiscardMode(e.target.value as "full" | "half")} className={field}>
+              <option value="full">{t("全銃（放銃者付全部）")}</option>
+              <option value="half">{t("半銃（其餘兩家各付一份）")}</option>
+            </select>
+          </label>
           <RuleSwitch label={t("花牌")} checked={hkFlowers} onChange={setHkFlowers} />
           <RuleSwitch label={t("門前清計一番")} checked={hkClosedFaan} onChange={setHkClosedFaan} />
+          <RuleSwitch label={t("包牌責任")} checked={hkBao} onChange={setHkBao} />
+          {hkBao && (
+            <RuleSwitch label={t("包牌同時包出銃")} checked={hkBaoCoversDiscard}
+              onChange={setHkBaoCoversDiscard} />
+          )}
         </div>
         {hkScoring === "custom" && <div className="mt-4">
           <p className="mb-2 text-sm font-bold text-ivory">{t("逐番分數（每家）")}</p>
@@ -255,19 +273,25 @@ export default function Lobby() {
           <table className="w-full min-w-[460px] text-left text-xs sm:text-sm">
             <caption className="px-3 pt-3 text-left font-bold text-ivory">{t("分數明細")}</caption>
             <thead className="sticky top-0 bg-felt-deep text-mist">
-              <tr><th className="px-3 py-2">{t("番數")}</th><th>{t("放槍者付")}</th><th>{t("自摸每家付")}</th><th>{t("自摸合計")}</th></tr>
+              <tr><th className="px-3 py-2">{t("番數")}</th><th>{t("放槍者付")}</th><th>{t("自摸每家付")}</th><th>{t("自摸合計")}</th>{hkDiscardMode === "half" && <th>{t("半銃合計")}</th>}</tr>
             </thead>
             <tbody>
               {Array.from({ length: hkMaxFaan - hkMinFaan + 1 }, (_, i) => i + hkMinFaan).map((faan) => (
                 <tr key={faan} className="border-t border-white/10">
                   <th className="px-3 py-1.5">{t("{n} 番", { n: faan })}</th>
                   <td>{hkPoints(faan) * 2}</td><td>{hkPoints(faan)}</td><td>{hkPoints(faan) * 3}</td>
+                  {hkDiscardMode === "half" && <td>{hkPoints(faan) * 4}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>}
-        <p className="mt-3 text-xs text-mist">{t("關花時使用 136 張牌。")}</p>
+        <p className="mt-3 text-xs text-mist">
+          {t("關花時使用 136 張牌。")}
+          {hkDiscardMode === "half"
+            ? t("半銃：放銃者付兩份，其餘兩家各付一份，胡牌者共收四份。")
+            : t("全銃：放銃者付兩份，其餘兩家不用付，胡牌者共收兩份。")}
+        </p>
       </fieldset>}
 
       {handSize === 16 && <fieldset className="mt-8 rounded-2xl border border-gold/40 bg-black/20 p-4 sm:p-5">

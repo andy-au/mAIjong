@@ -100,6 +100,9 @@ class GameState:
     last_discard_is_haidi: bool = False
     rob_kong: tuple[int, int] | None = None  # (kong player, tile)
     deferred_flower: tuple[int, str, int | None] | None = None  # (winner, kind, robbed)
+    # Modified in this fork: 包牌責任 — target seat -> the player who took
+    # responsibility for that player's win (Hong Kong 13-tile tables only).
+    bao: dict[int, int] = field(default_factory=dict)
     result: dict[str, Any] | None = None
 
     # ------------------------------------------------------------------ helpers
@@ -148,7 +151,9 @@ def _jsonable(v: Any) -> Any:
                 "hk_min_faan": v.hk_min_faan, "hk_max_faan": v.hk_max_faan,
                 "hk_scoring": v.hk_scoring, "hk_min_points": v.hk_min_points,
                 "hk_custom_points": list(v.hk_custom_points),
-                "hk_flowers": v.hk_flowers, "hk_closed_faan": v.hk_closed_faan}
+                "hk_flowers": v.hk_flowers, "hk_closed_faan": v.hk_closed_faan,
+                "hk_discard_mode": v.hk_discard_mode, "hk_bao": v.hk_bao,
+                "hk_bao_covers_discard": v.hk_bao_covers_discard}
     if isinstance(v, StrEnum):
         return v.value
     if isinstance(v, list | tuple):
@@ -521,6 +526,39 @@ def apply_action(
     return s, events
 
 
+def _is_tenpai(s: GameState, p: int) -> bool:
+    """Whether `p` is waiting on a tile right now."""
+    from engine.ting import is_tenpai
+
+    melds = s.melds[p]
+    return is_tenpai(_counts(s, p), len(melds), meld_counts(melds),
+                     meld_target=s.rules.meld_target)
+
+
+def declare_bao(state: GameState, bao_player: int, target: int) -> GameState:
+    """Offer to take responsibility (包) for another player's win.
+
+    Modified in this fork: Hong Kong tables let a player who believes another
+    player is waiting cover that player's win.  The offer only counts while the
+    target really is tenpai, and the first offer stands.
+    """
+    if not state.rules.hk_bao:
+        raise IllegalAction("this table does not allow 包牌")
+    if state.rules.hand_size != 13:
+        raise IllegalAction("包牌 is a Hong Kong 13-tile rule")
+    if state.phase is Phase.ENDED:
+        raise IllegalAction("the hand is already over")
+    if bao_player == target:
+        raise IllegalAction("you cannot cover your own win")
+    if target in state.bao:
+        raise IllegalAction("that player is already covered")
+    if not _is_tenpai(state, target):
+        raise IllegalAction("that player is not waiting on a tile")
+    s = state.clone()
+    s.bao[target] = bao_player
+    return s
+
+
 def _apply_turn(s: GameState, p: int, a: Action, events: list[dict[str, Any]]) -> None:
     could_win = _can_self_win(s, p)
     if a.type is ActionType.HU:
@@ -880,6 +918,9 @@ def _context(s: GameState, winner: int, **kw: Any) -> WinContext:
         "hand_size": s.rules.hand_size,
         "hk_flowers": s.rules.hk_flowers,
         "hk_closed_faan": s.rules.hk_closed_faan,
+        # Modified in this fork: who is paying for this hand, if anyone offered
+        # to cover it (包牌責任).
+        "bao_by": s.bao.get(winner),
     }
     base.update(kw)
     return WinContext(**base)
@@ -911,6 +952,40 @@ def _discard_win_ctx(
         river_tile=not rob_kong and s.last_discard_is_haidi,
         human=not rob_kong and s.n_discards[loser] == 1 and not s.any_call,
     )
+
+
+def would_deal_in(s: GameState, winner: int, loser: int, tile: int) -> bool:
+    """May `winner` really take `loser`'s discard of `tile` right now?
+
+    Modified in this fork: the single source of truth for "would this discard really
+    deal in".  It mirrors the HU gate of `_discard` exactly — the 過水 lock, the
+    completeness test under the table's own meld target, and the minimum faan — so a
+    label built on it is the engine's own ground truth and not a second guess at it.
+
+    The context is built here rather than through `_discard_win_ctx`, because the
+    engine builds it *after* the discard happened: the discard is already counted
+    (which decides the 見人 flag of the first discard) and the wall state is the one
+    of the discard (河底撈魚).  Asking before the discard would answer a slightly
+    different question.
+    """
+    if s.pass_lock[winner]:
+        return False  # 過水: the player passed on a win and may not ron
+    counts = _counts(s, winner)
+    counts[tile] += 1
+    if not _complete(s, counts, len(s.melds[winner])):
+        return False
+    haidi = s.drawable() <= 0
+    ctx = _ctx_with_tile(
+        s,
+        winner,
+        tile,
+        loser=loser,
+        tile_from_other=True,
+        last_tile=haidi,
+        river_tile=haidi,
+        human=s.n_discards[loser] == 0 and not s.any_call,
+    )
+    return _meets_min_tai(s, ctx)
 
 
 def _win_on_discard(
@@ -999,6 +1074,8 @@ def _finish_win(s: GameState, ctx: WinContext, events: list[dict[str, Any]]) -> 
         "melds": [m.to_dict() for m in s.melds[ctx.winner]],
         "flowers": list(s.flowers[ctx.winner]),
         "flower_win": ctx.flower_win.value if ctx.flower_win else None,
+        # Modified in this fork: the player who covered this hand (包牌責任).
+        "bao_by": ctx.bao_by,
         **st.to_dict(),
     }
     _emit(s, events, "HU", ctx.winner, ctx.win_tile, extra={"result": s.result})

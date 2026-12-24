@@ -154,7 +154,8 @@ def test_hong_kong_flowers_and_robbing_kong() -> None:
     assert settle(flower, ScoringRules(hand_size=13)).payments == [-128, 384, -128, -128]
     robbed = replace(context("123m 456m 789p 123s 55p"), rob_kong=True)
     assert any(i.id == "H08" for i in score_hand(robbed).items)
-    assert settle(robbed, ScoringRules(hand_size=13)).payments == [-16, 48, -16, -16]
+    # 搶槓 is a discard win: the player who added the kong pays (4 faan -> 2 x 16).
+    assert settle(robbed, ScoringRules(hand_size=13)).payments == [-32, 32, 0, 0]
 
 
 def test_game_does_not_offer_under_three_faan_win() -> None:
