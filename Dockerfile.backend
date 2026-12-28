@@ -8,6 +8,7 @@ COPY engine ./engine
 COPY ai ./ai
 COPY sdk ./sdk
 COPY backend ./backend
+COPY config ./config
 COPY alembic.ini ./
 RUN uv sync --frozen --extra backend --no-dev
 # Modified in this fork: the container no longer runs as root; a non-root `app` user
