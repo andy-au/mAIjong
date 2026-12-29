@@ -259,15 +259,21 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
     area.addChild(s);
     x += w - 1;
   }
-  p.flowers.forEach((f, i) => {
-    // Opponent flowers live in a compact strip above the meld row, not on top
-    // of it. They are deliberately smaller than exposed meld tiles.
-    const s = tileSprite(tex, f, Math.max(w * 0.62, 16));
-    // clear of the seat badges, which sit in the corners (0.4 L from the centre)
-    s.x = -g.L / 2 + Math.max(12, g.L * 0.26) + i * (w * 0.72 - 1);
-    s.y = y - h * 1.48;
-    area.addChild(s);
-  });
+  if (p.flowers.length) {
+    // Keep opponent flowers in a centered, compact strip immediately above
+    // their hand/meld row.  Anchoring to the row (instead of the table edge)
+    // keeps them inside the rotated seat container on portrait screens.
+    const flowerW = Math.max(w * 0.62, 16);
+    const flowerH = flowerW * TILE_H / TILE_W;
+    const flowerGap = Math.max(1, w * 0.08);
+    const flowerTotal = p.flowers.length * flowerW + (p.flowers.length - 1) * flowerGap;
+    p.flowers.forEach((f, i) => {
+      const s = tileSprite(tex, f, flowerW);
+      s.x = -flowerTotal / 2 + i * (flowerW + flowerGap);
+      s.y = y - flowerH - 5;
+      area.addChild(s);
+    });
+  }
 }
 
 function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textures, p: PlayerView,
@@ -358,9 +364,11 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     const gap = 2;
     const trayW = p.flowers.length * (flowerW + gap) + 10;
     const flowerH = flowerW * TILE_H / TILE_W;
-    // Keep the tray above the action bar; previously the bar could cover the
-    // flowers when a call/胡 action appeared at the bottom of the screen.
-    const trayY = g.H - g.handBlock - flowerH - 72;
+    // Anchor the tray to the actual top row of the hand.  A fixed offset from
+    // the canvas bottom put it inside the action-bar zone on short screens.
+    const handBottom = g.handRows === 2 ? 18 : g.compact ? 60 : 88;
+    const handTop = g.H - h - handBottom - (rows.length - 1) * (h + 6);
+    const trayY = Math.max(8, handTop - flowerH - 12);
     stage.addChild(new Graphics().roundRect(Math.max(6, (g.W - trayW) / 2), trayY - 4, trayW, flowerH + 8, 7)
       .fill({ color: COLORS.shadow, alpha: 0.72 }).stroke({ width: 1.5, color: COLORS.gold, alpha: 0.75 }));
     p.flowers.forEach((flower, i) => {
