@@ -776,11 +776,18 @@ class Room:
                     await asyncio.to_thread(self.match_end_hook, self, list(self.match.scores))
                 except Exception:
                     log.exception("match end hook failed for room %s", self.id)
-            if self.kind == "PRIVATE":
+            # A private table only waits for a rematch while at least one
+            # human is still connected. If everyone has left (the human seat
+            # may already be temporarily controlled by an AI), close the
+            # finished room instead of leaving an orphaned result screen.
+            online_human = any(st is not None and not st.is_bot and st.sockets
+                               for st in self.seats)
+            if self.kind == "PRIVATE" and online_human:
                 self.result_confirmed = {i for i, st in enumerate(self.seats) if st and st.is_bot}
                 self.renewal_open = False
                 await self._broadcast("NEXT_HAND_IN", self._result_wait())
             else:
+                self.status = "GAME_END"
                 self._close_agents()
             self._persist()
             return
