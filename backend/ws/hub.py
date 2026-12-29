@@ -598,9 +598,10 @@ class Room:
         if self.config.tutor and action.type in (ActionType.DISCARD, ActionType.TING):
             coach = [c.to_dict() for c in score_all_discards(self.game, seat)]
         before = set(acting_players(self.game))
+        phase = self.game.phase
         self.game, events = apply_action(self.game, seat, action)
         self.actions.append([seat, encode_action(action)])
-        if not set(acting_players(self.game)) <= before:
+        if self.game.phase != phase or not set(acting_players(self.game)) <= before:
             self.deadline = None  # someone new must act: restart the clock
         if coach is not None and action.tile is not None:
             st = self.seats[seat]
@@ -737,6 +738,8 @@ class Room:
             pending = [p for p in acting_players(g)
                        if (st := self.seats[p]) is not None and not st.bot_controlled]
             for seat in pending:
+                if self.game is None or seat not in acting_players(self.game):
+                    continue  # a higher-priority claim cancelled this response
                 await self._error(seat, "TIMEOUT", "時間到，已替你自動行動")
                 await self._auto_move_locked(seat, timeout=True)
 

@@ -516,6 +516,15 @@ def apply_action(
         _apply_turn(s, player, action, events)
     else:
         s.responses[player] = action
+        if s.phase is Phase.RESPONSE and action.type in (ActionType.PON, ActionType.KONG):
+            # A claimed discard can no longer be eaten. Keep any HU decision
+            # open, and never count a cancelled chi as a voluntary pass.
+            for seat in acting_players(s):
+                options = [a for a in s.pending_responses[seat] if a.type not in CHI_ACTIONS]
+                if any(a.type is not ActionType.PASS for a in options):
+                    s.pending_responses[seat] = options
+                else:
+                    del s.pending_responses[seat]
         if action.type is ActionType.PASS:
             _emit(s, events, "PASS", player, action=action)
         if not acting_players(s):
