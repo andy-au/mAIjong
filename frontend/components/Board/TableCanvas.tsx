@@ -165,7 +165,7 @@ function drawMelds(c: Container, tex: Textures, melds: MeldView[], x: number, y:
       s.y = y;
       c.addChild(s);
       if (!faceDown && t === highlight) outline(c, s, COLORS.cyan);
-      x += w - 1;
+      x += w;
     });
     x += w * 0.35;
   }
@@ -222,7 +222,9 @@ function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures
   p.discards.forEach((t, i) => {
     const s = tileSprite(tex, t, w);
     s.x = startX + (i % perRow) * w;
-    s.y = startY + Math.floor(i / perRow) * (h - 3);
+    // Side-player rivers are rotated, so this row step becomes their
+    // horizontal spacing. Leave a clear gap instead of overlapping tiles.
+    s.y = startY + Math.floor(i / perRow) * (h + 2);
     if (p.tsumogiri?.[i]) s.tint = 0xb4b8cf; // tsumogiri: drawn and discarded straight away
     area.addChild(s);
     const newest = i === p.discards.length - 1;
@@ -248,7 +250,7 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
   const y = g.L / 2 - h - 8 + (g.compact ? 6 : 0) + sideOutset - topPanelGap;
   const meldCount = p.melds.reduce((n, m) => n + m.tiles.length, 0);
   const total = p.hand_count + meldCount + p.melds.length * 0.35;
-  let x = -((total * (w - 1)) / 2);
+  let x = -(total * w / 2);
   x = drawMelds(area, tex, p.melds, x, y, w, highlight) + (p.melds.length ? w * 0.5 : 0);
   const handTiles = (p.hand ?? Array(p.hand_count).fill(null))
     .slice(0, dealVisible === null ? undefined : dealVisible);
@@ -257,7 +259,7 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
     s.x = x;
     s.y = y;
     area.addChild(s);
-    x += w - 1;
+    x += w;
   }
   if (p.flowers.length) {
     // Keep opponent flowers in a centered, compact strip immediately above
