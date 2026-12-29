@@ -34,7 +34,9 @@ export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16): Table
     // ~100 px between table and hand for the action buttons; short phones shrink the table
     const L = Math.max(220, Math.min(W - 24, H - handBlock - 100));
     const sd = Math.max(8, L / 22);
-    return { W, H, L, playW: L, cx: W / 2, cy: Math.max(52 + L / 2, (H - handBlock) / 2), handW, handH, sd, sdH: (sd * TILE_H) / TILE_W,
+    // Give the two side players their own lanes. With playW === L all four
+    // rivers shared the same centre line in portrait mode and overlapped.
+    return { W, H, L, playW: Math.max(L, W - 44), cx: W / 2, cy: Math.max(52 + L / 2, (H - handBlock) / 2), handW, handH, sd, sdH: (sd * TILE_H) / TILE_W,
       compact, handRows: 2, handBlock };
   }
   const handW = Math.min(handSize === 13 ? 72 : 66, Math.max(28, (W - 48) / (handSize + 5)));
