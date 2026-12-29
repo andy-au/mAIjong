@@ -58,6 +58,12 @@ export const relSeat = (seat: number, me: number) => (seat - me + 4) % 4;
 
 /** Horizontal lane for the two side players' rivers/overlays. */
 export function sideLaneOffset(g: TableLayout): number {
+  // Landscape phones have plenty of width but a short height.  The default
+  // extra play width is too small there, pulling East/West rivers into the
+  // compass. Give the side seats their own outer lanes.
+  if (g.compact && g.W > g.H) {
+    return Math.max((g.playW - g.L) / 2, Math.min(g.W * 0.24, g.L * 0.45));
+  }
   return g.H > g.W * 1.25
     ? Math.max(48, Math.min(90, g.W * 0.18))
     : (g.playW - g.L) / 2;
