@@ -27,6 +27,7 @@ import { MissingState } from "@/components/Game/MissingState";
 import type { RoomInfo } from "@/lib/protocol";
 import { LocaleToggle } from "@/components/I18n/LocaleToggle";
 import { localName, translate, useT } from "@/lib/i18n";
+import { footerLayout } from "@/lib/tableLayout";
 import { windName } from "@/lib/tiles";
 import { GameSocket } from "@/lib/ws";
 import { useGame } from "@/store/gameStore";
@@ -155,6 +156,7 @@ export default function RoomPage() {
     );
   }
 
+  const dock = layout && footerLayout(layout, view?.players[view.you ?? 0]?.flowers.length ?? 0);
   const names = (room?.seats ?? []).map((s, i) => (s ? localName(s.name) : t("座位 {n}", { n: i + 1 })));
   // 包牌責任: only a 13-tile table that allows 包 may cover another player, and
   // only a player who is still uncovered can be offered.
@@ -183,7 +185,7 @@ export default function RoomPage() {
               onBao={declareBao} />
           )}
           <h1 className="sr-only">雀龍 Powered by 麥醬</h1>
-          <div className="mahjong-top-controls absolute top-7 right-7 z-30 flex items-start gap-2 max-sm:top-4 max-sm:right-4">
+          <div className="mahjong-top-controls absolute top-3 right-4 z-10 flex items-start gap-2">
             <PushToTalk compact />
             <button type="button" aria-label="牌桌選單" aria-expanded={showMenu} aria-controls="table-controls-menu"
               onClick={() => setShowMenu((open) => !open)} className="table-top-button" style={{ width: 44, height: 44 }}>
@@ -207,10 +209,10 @@ export default function RoomPage() {
           {STATUS_TEXT[status] && <span className="absolute top-20 right-8 z-30 rounded bg-zhong/90 px-2 py-1 text-sm">{t(STATUS_TEXT[status])}</span>}
           <HandList />
           <TableAnnouncer />
-          <div className="absolute right-4 left-4 z-10 flex items-end justify-between gap-3"
-            style={{ bottom: layout?.handRows === 2 ? (layout?.handBlock ?? 98) + 22 : 12 }}>
+          <div className="table-dock absolute right-3 z-10 flex h-14 items-center gap-2 overflow-x-auto"
+            style={{ bottom: dock?.bottom, left: dock?.left }}>
             <ReadyWaits />
-            <div className="table-actions ml-auto"><ActionBar /></div>
+            <div className="table-actions ml-auto shrink-0"><ActionBar /></div>
           </div>
           {error && (
             <p role="alert" className="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-md bg-zhong/90 px-3 py-1.5 text-sm">

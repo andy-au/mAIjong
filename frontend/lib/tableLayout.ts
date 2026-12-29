@@ -1,130 +1,81 @@
-/** Table geometry shared by the Pixi canvas and the DOM overlays (seat panels, compass). */
 import { TILE_H, TILE_W } from "./tilePainter";
 
-export interface TableLayout {
-  W: number;
-  H: number;
-  /** height of the central playing area */
-  L: number;
-  /** width of the central playing area, wider when the screen allows it */
-  playW: number;
-  cx: number;
-  cy: number;
-  handW: number;
-  handH: number;
-  /** discard (river) tile size */
-  sd: number;
-  sdH: number;
-  /** Narrow or short screen: compact player panels. */
-  compact: boolean;
-  /** 2 on portrait phones: one row of 17 tiles would leave each about 20 px, too small to tap */
-  handRows: 1 | 2;
-  /** height of the whole hand area at the bottom (rows, gaps and margin) */
-  handBlock: number;
-}
-
-export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16): TableLayout {
-  const compact = W < 640 || H < 560;
-  if (compact && H > W * 1.25) {
-    // portrait phone: the hand in two rows of about nine (tiles near fingertip size), the
-    // table pushed to the top so the space goes to the hand and the action buttons
-    const handW = Math.min(52, (W - 16) / 9.6);
-    const handH = (handW * TILE_H) / TILE_W;
-    const handBlock = handH * 2 + 6 + 18;
-    // ~100 px between table and hand for the action buttons; short phones shrink the table
-    const L = Math.max(220, Math.min(W - 24, H - handBlock - 100));
-    const sd = Math.max(8, L / 22);
-    // Give the two side players their own lanes. With playW === L all four
-    // rivers shared the same centre line in portrait mode and overlapped.
-    return { W, H, L, playW: Math.max(L, W - 44), cx: W / 2, cy: Math.max(52 + L / 2, (H - handBlock) / 2), handW, handH, sd, sdH: (sd * TILE_H) / TILE_W,
-      compact, handRows: 2, handBlock };
-  }
-  const handW = Math.min(handSize === 13 ? 72 : 66, Math.max(28, (W - 48) / (handSize + 5)));
-  const handH = (handW * TILE_H) / TILE_W;
-  const handBlock = handH + (compact ? 60 : 88);
-  const top = compact ? 18 : 22;
-  const bottom = handBlock + (compact ? 26 : 28);
-  const L = Math.max(120, Math.min(W - (compact ? 28 : 64), H - top - bottom));
-  const playW = Math.max(L, Math.min(L * 1.45, W - (compact ? 280 : 320)));
-  const cx = W / 2;
-  const cy = top + L / 2 + Math.min(34, H * 0.045);
-  const sd = Math.max(12, L / 18);
-  return { W, H, L, playW, cx, cy, handW, handH, sd, sdH: (sd * TILE_H) / TILE_W, compact,
-    handRows: 1, handBlock };
-}
-
-/** Seat position relative to the viewer: 0 bottom (you), 1 right, 2 top, 3 left. */
+const ratio = TILE_H / TILE_W;
 export const relSeat = (seat: number, me: number) => (seat - me + 4) % 4;
+export type TableLayout = ReturnType<typeof tableLayout>;
 
-/** Horizontal lane for the two side players' rivers/overlays. */
-export function sideLaneOffset(g: TableLayout): number {
-  // Landscape phones have plenty of width but a short height.  The default
-  // extra play width is too small there, pulling East/West rivers into the
-  // compass. Give the side seats their own outer lanes.
-  if (g.compact && g.W > g.H) {
-    const edgeLane = Math.min(g.W * 0.36, g.W / 2 - 80);
-    return Math.max((g.playW - g.L) / 2, edgeLane);
-  }
-  return g.H > g.W * 1.25
-    ? Math.max(48, Math.min(90, g.W * 0.18))
-    : (g.playW - g.L) / 2;
+// Reserve the header, racks and controls before subdividing the remaining felt.
+export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16) {
+  const compact = W < 740 || H < 560;
+  const stacked = W < 700 && H > W;
+  const portrait = H > W;
+  const handRows = stacked ? 2 : 1;
+  const handW = Math.min(64, (W - 32) / (stacked ? 9.5 : handSize + 1.6), H * (stacked ? .064 : .119));
+  const handH = handW * ratio;
+  const footer = compact ? 58 : 74;
+  const handBottom = footer + 4;
+  const actionHeight = stacked ? 56 : 0;
+  const bottom = H - handBottom - handRows * (handH + 6) - handH * .32 - actionHeight;
+  const panel = compact ? 112 : 144;
+  const rail = portrait ? 0 : panel + 28;
+  const topSpan = portrait ? W - 28 : W - 2 * rail;
+  const topW = Math.min(32, topSpan / 18, H * .052);
+  const topY = portrait ? 64 : 14;
+  const top = topY + topW * ratio + (portrait ? (compact ? 54 : 66) : 9);
+  const L = Math.max(40, bottom - top);
+  const sideW = Math.min(32, L / 17, W * .049);
+  const playW = W - 2 * (portrait ? 10 : rail);
+  const field = playW - 2 * (sideW * ratio + 9);
+  const middle = field * (portrait ? .46 : H < 360 ? .58 : .51);
+  const compass = Math.min(132, middle - 6, L * (stacked ? .32 : .39));
+  return { W, H, compact, stacked, portrait, panel, handRows, handW, handH, handBottom, footer,
+    L, playW, topW, topSpan, topY, sideW, field, middle, compass,
+    cx: W / 2, cy: top + L / 2 };
 }
 
-/** Player panels overlay the table corners, leaving the four discard rivers clear. */
-export const PANEL_W = 144;
-
-export function compassSize(g: TableLayout): number {
-  return g.compact && g.H <= g.W * 1.25 ? Math.max(96, Math.min(124, g.L * 0.44)) : 124;
-}
-
-export function seatCorner(rel: number, g: TableLayout): { x: number; y: number } {
-  const edgeX = g.compact ? 62 : 82;
-  const panelW = g.compact ? 112 : PANEL_W;
-  const panelH = g.compact ? 34 : 44;
-  const sideOffset = sideLaneOffset(g);
-  const opponentH = g.sdH * 0.98;
-  const sideY = g.L / 2 - opponentH - 8 + (g.compact ? 20 : 24);
-  const sideHandX = sideOffset + sideY;
-  const sideGap = g.compact ? 28 : 45;
-  const leftX = Math.max(panelW / 2 + 6, g.cx - sideHandX - panelW / 2 - sideGap);
-  const rightX = Math.min(g.W - panelW / 2 - 6, g.cx + sideHandX + panelW / 2 + sideGap);
-  const topHandY = g.cy - g.L / 2 + 8 + (g.compact ? 16 : 8);
-  const topY = Math.max(panelH / 2 + 6, topHandY - panelH / 2 - (g.compact ? 6 : 8));
-  const portrait = g.H > g.W * 1.25;
-  if (g.compact && g.W > g.H) {
-    const margin = panelW / 2 + 12;
-    return [
-      { x: margin, y: g.H - panelH / 2 - 10 },
-      { x: g.W - margin, y: g.H * 0.52 },
-      { x: g.W / 2, y: panelH / 2 + 12 },
-      { x: margin, y: g.H * 0.52 },
-    ][rel];
-  }
-  if (portrait) {
-    const portraitSideX = panelW / 2 + 21;
-    return [
-      { x: edgeX, y: g.H - g.handBlock - 48 },
-      { x: g.W - portraitSideX, y: g.cy },
-      { x: g.cx, y: topY },
-      { x: portraitSideX, y: g.cy },
-    ][rel];
-  }
+export function seatCorner(rel: number, g: TableLayout) {
+  const margin = g.panel / 2 + 12;
+  const sideY = g.portrait ? g.cy - g.L / 2 - (g.compact ? 27 : 33) : g.cy;
   return [
-    { x: edgeX, y: g.H - (g.compact ? 26 : 34) },
-    { x: rightX, y: g.cy },
-    { x: g.cx, y: topY },
-    { x: leftX, y: g.cy },
+    { x: margin, y: g.H - g.footer / 2 },
+    { x: g.W - margin, y: sideY },
+    { x: g.portrait && g.W >= 350 ? g.cx : margin, y: g.compact ? 30 : 34 },
+    { x: margin, y: sideY },
   ][rel];
 }
 
-/** Where a seat's call stamp appears (in front of that player's river). */
-export function seatStamp(rel: number, g: TableLayout): { x: number; y: number } {
-  const d = g.L * 0.22;
-  const side = sideLaneOffset(g) + d;
+export function seatStamp(rel: number, g: TableLayout) {
+  const side = (g.field + g.middle) / 4;
   return [
-    { x: g.cx, y: g.cy + d },
+    { x: g.cx, y: g.cy + g.L * .3 },
     { x: g.cx + side, y: g.cy },
-    { x: g.cx, y: g.cy - d },
+    { x: g.cx, y: g.cy - g.L * .3 },
     { x: g.cx - side, y: g.cy },
   ][rel];
+}
+
+// Coordinates are local to each rotated seat. Extra rows grow away from the compass.
+export function riverGrid(g: TableLayout, side: boolean, count: number) {
+  const span = side ? g.L - 8 : g.middle - 8;
+  const start = (side ? g.middle : g.compass) / 2 + 5;
+  const depth = (side ? g.field : g.L) / 2 - start - 4;
+  let w = 0;
+  let columns = 1;
+  for (let n = 1; n <= Math.max(20, count); n++) {
+    const rows = Math.ceil(Math.max(count, 16) / n);
+    const fit = Math.min(span / n, (depth - (rows - 1)) / rows / ratio);
+    if (fit >= w) { w = fit; columns = n; }
+  }
+  if (count > columns) columns = Math.ceil(count / Math.ceil(count / columns));
+  w = Math.max(1, Math.min(w, 38, g.W * .055));
+  return { w, h: w * ratio, columns, start };
+}
+
+export function footerLayout(g: TableLayout, flowers: number) {
+  const start = g.panel + 24;
+  const available = g.W - start - (g.stacked ? 16 : Math.min(430, g.W * .52));
+  const step = Math.max(12, Math.min(g.compact ? 26 : 32, available / Math.max(1, flowers)));
+  const left = g.stacked ? 12 : start + step * flowers + 4;
+  const bottom = g.stacked ? g.handBottom + g.handH * 2.32 + 12 : (g.footer - 56) / 2;
+  return { start, step, left, bottom };
 }

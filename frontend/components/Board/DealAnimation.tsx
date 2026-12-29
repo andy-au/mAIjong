@@ -22,9 +22,9 @@ function Die({ value, rolling, index, compact }: {
 
 function packetTarget(rel: number, g: TableLayout): { x: number; y: number } {
   return [
-    { x: g.cx, y: g.H - g.handH - (g.handRows === 2 ? 18 : g.compact ? 60 : 88) },
+    { x: g.cx, y: g.H - g.handH - g.handBottom },
     { x: g.cx + g.playW * 0.47, y: g.cy },
-    { x: g.cx, y: g.cy - g.L * 0.48 },
+    { x: g.cx, y: g.topY },
     { x: g.cx - g.playW * 0.47, y: g.cy },
   ][rel];
 }

@@ -88,12 +88,12 @@ export function PushToTalk({ compact = false }: { compact?: boolean }) {
   return <div className="relative shrink-0">
     <button type="button" onClick={toggleMute}
       className={`touch-none rounded-lg border text-sm ${compact ? "table-top-button h-11 w-11 justify-center" : "px-2 py-1.5"} ${
-        muted || !active ? "border-white/30 text-mist" : "border-red-400 bg-red-600 text-white"}`}
+        error ? "border-red-400 text-red-300" : muted || !active ? "border-white/30 text-mist" : "border-red-400 bg-red-600 text-white"}`}
       aria-label={active ? (muted ? "開啟咪高峰" : "關閉咪高峰") : "開啟咪高峰"}
-      title={active ? (muted ? "開啟咪高峰" : "關閉咪高峰") : "開啟咪高峰"}>
+      title={error || (active ? (muted ? "開啟咪高峰" : "關閉咪高峰") : "開啟咪高峰")}>
       {compact ? (muted || !active ? <MicOff size={22} aria-hidden="true" /> : <Mic size={22} className="animate-pulse" aria-hidden="true" />)
         : (muted || !active ? "🎙 已靜音" : "🎙 通話中")}
     </button>
-    {error && <p role="alert" className="absolute right-0 top-12 z-40 w-52 rounded bg-felt-deep p-2 text-xs text-red-300">{error}</p>}
+    {error && !compact && <p role="alert" className="absolute right-0 top-12 z-40 w-52 rounded bg-felt-deep p-2 text-xs text-red-300">{error}</p>}
   </div>;
 }

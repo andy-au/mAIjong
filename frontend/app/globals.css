@@ -289,9 +289,12 @@ select::-ms-expand {
   .table-actions .table-call-btn { min-width: 46px; min-height: 44px; font-size: 21px; }
   .table-score { width: 130px; min-width: 130px; height: 38px; font-size: 18px; }
 }
-@media (max-width: 640px) and (orientation: portrait) {
-  .mahjong-top-controls { top: 24px; right: 16px; }
-}
+.table-dock > * { flex-shrink: 0; }
+.table-dock .table-actions > div { flex-wrap: nowrap; gap: 5px; }
+.table-dock .table-call-btn { min-width: 44px; min-height: 44px; font-size: 22px; }
+.table-dock .chi-sequence-btn img { width: 23px; }
+.table-dock .table-call-btn.chi-sequence-btn { padding: 2px 5px; gap: 3px; }
+.table-dock .panel { padding-block: 0; }
 @keyframes dice-tumble {
   0% { opacity: .3; transform: translateY(-60px) rotate(0); }
   35% { opacity: 1; transform: translateY(6px) rotate(210deg); }
@@ -307,6 +310,10 @@ select::-ms-expand {
 @media (prefers-reduced-motion: reduce) {
   .dice-tumble, .deal-packet { animation-duration: .01ms; }
 }
-@media (max-height: 500px) and (orientation: landscape) {
-  .table-actions { transform: scale(.82); transform-origin: bottom right; }
+.table-dock { container-type: inline-size; scrollbar-width: thin; }
+@container (width < 430px) {
+  .table-dock .table-actions > div { gap: 3px; }
+  .table-dock .table-call-btn.chi-sequence-btn { padding: 1px 2px; gap: 2px; }
+  .table-dock .chi-sequence-btn img { width: clamp(14px, calc(11cqw - 20px), 22px); }
+  .table-dock .chi-sequence-btn > span:first-child { font-size: 12px; }
 }

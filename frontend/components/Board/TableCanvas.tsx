@@ -4,7 +4,7 @@ import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { useEffect, useRef } from "react";
 import type { GameView, MeldView, PlayerView } from "@/lib/protocol";
 import { sfx } from "@/lib/sfx";
-import { compassSize, sideLaneOffset, type TableLayout, relSeat, tableLayout } from "@/lib/tableLayout";
+import { footerLayout, seatCorner, riverGrid, type TableLayout, relSeat, tableLayout } from "@/lib/tableLayout";
 import { TILE_H, TILE_W, ensureTileFont, tileBack, tileCanvas } from "@/lib/tilePainter";
 import { useLocale } from "@/lib/i18n";
 import { useAccount } from "@/store/accountStore";
@@ -199,12 +199,21 @@ function render(app: Application, tex: Textures, sc: Scene) {
   for (const p of sc.view.players) {
     const rel = relSeat(p.seat, me);
     const area = new Container();
-    const sideOffset = sideLaneOffset(g);
-    area.x = g.cx + (rel === 1 ? sideOffset : rel === 3 ? -sideOffset : 0);
+    area.x = g.cx;
     area.y = g.cy;
     area.rotation = (-rel * Math.PI) / 2;
     stage.addChild(area);
-    drawRiver(app, mem, area, tex, p, g, !!last && last[0] === p.seat, sc.selected);
+    drawRiver(app, mem, area, tex, p, g, rel % 2 === 1, !!last && last[0] === p.seat, sc.selected);
+    if (rel % 2 && !g.portrait && p.flowers.length) {
+      const pos = seatCorner(rel, g);
+      const size = Math.min(g.compact ? 20 : 26, g.panel / p.flowers.length - 1, (g.L / 2 - 26) * .75);
+      p.flowers.forEach((id, i) => {
+        const flower = tileSprite(tex, id, size);
+        flower.x = pos.x + (i - p.flowers.length / 2) * (size + 1);
+        flower.y = pos.y + (g.compact ? 25 : 30);
+        stage.addChild(flower);
+      });
+    }
     if (rel !== 0) drawOpponent(area, tex, p, g, rel, sc.selected, sc.dealVisible);
   }
   mem.rivers = sc.view.players.map((p) => p.discards.length);
@@ -212,19 +221,16 @@ function render(app: Application, tex: Textures, sc: Scene) {
 }
 
 function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures, p: PlayerView,
-  g: TableLayout, lastIsMine: boolean, highlight: number | null) {
-  const perRow = 10;
-  const w = g.sd;
-  const h = g.sdH;
-  const startX = -((perRow * w) / 2);
-  const startY = compassSize(g) / 2 + (g.compact ? 4 : 8);
+  g: TableLayout, side: boolean, lastIsMine: boolean, highlight: number | null) {
+  const { w, h, columns: perRow, start: startY } = riverGrid(g, side, p.discards.length);
+  const startX = -perRow * w / 2;
   const isNew = p.discards.length === (mem.rivers[p.seat] ?? 0) + 1;
   p.discards.forEach((t, i) => {
     const s = tileSprite(tex, t, w);
     s.x = startX + (i % perRow) * w;
     // Side-player rivers are rotated, so this row step becomes their
     // horizontal spacing. Leave a clear gap instead of overlapping tiles.
-    s.y = startY + Math.floor(i / perRow) * (h + 2);
+    s.y = startY + Math.floor(i / perRow) * (h + 1);
     if (p.tsumogiri?.[i]) s.tint = 0xb4b8cf; // tsumogiri: drawn and discarded straight away
     area.addChild(s);
     const newest = i === p.discards.length - 1;
@@ -243,20 +249,15 @@ function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures
 
 function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLayout, rel: number,
   highlight: number | null, dealVisible: number | null) {
-  const w = g.sd * 0.98;
-  const h = (w * TILE_H) / TILE_W;
-  const sideOutset = rel === 1 || rel === 3 ? (g.compact ? 14 : 24) : 0;
-  const topPanelGap = rel === 2 ? (g.compact ? 16 : 8) : 0;
-  // After rotating the side seats, local y becomes the screen's x coordinate.
-  // On narrow portrait canvases the old +L/2 anchor pushed the whole hand off
-  // screen. Pull the side rows inward while keeping the top/bottom rows intact.
-  const sideSeat = rel === 1 || rel === 3;
-  const sideY = Math.max(42, g.playW / 2 - sideLaneOffset(g) - h * 1.2);
-  const y = (sideSeat ? sideY : g.L / 2 - h - 8)
-    + (g.compact ? 6 : 0) + sideOutset - topPanelGap;
+  const side = rel !== 2;
+  const flowers = side && !g.portrait ? [] : p.flowers;
+  const span = side ? g.L : g.topSpan;
   const meldCount = p.melds.reduce((n, m) => n + m.tiles.length, 0);
-  const total = p.hand_count + meldCount + p.melds.length * 0.35;
-  let x = -(total * w / 2);
+  const total = p.hand_count + meldCount + p.melds.length * .35 + (p.melds.length ? .5 : 0)
+    + (flowers.length ? flowers.length + .65 : 0);
+  const w = Math.min(side ? g.sideW : g.topW, span / Math.max(1, total));
+  const y = (side ? g.playW / 2 : g.cy - g.topY) - w * TILE_H / TILE_W;
+  let x = -total * w / 2;
   x = drawMelds(area, tex, p.melds, x, y, w, highlight) + (p.melds.length ? w * 0.5 : 0);
   const handTiles = (p.hand ?? Array(p.hand_count).fill(null))
     .slice(0, dealVisible === null ? undefined : dealVisible);
@@ -267,20 +268,12 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
     area.addChild(s);
     x += w;
   }
-  if (p.flowers.length) {
-    // Keep opponent flowers in a centered, compact strip immediately above
-    // their hand/meld row.  Anchoring to the row (instead of the table edge)
-    // keeps them inside the rotated seat container on portrait screens.
-    const flowerW = Math.max(w * 0.62, 16);
-    const flowerH = flowerW * TILE_H / TILE_W;
-    const flowerGap = Math.max(1, w * 0.08);
-    const flowerTotal = p.flowers.length * flowerW + (p.flowers.length - 1) * flowerGap;
-    p.flowers.forEach((f, i) => {
-      const s = tileSprite(tex, f, flowerW);
-      s.x = -flowerTotal / 2 + i * (flowerW + flowerGap);
-      s.y = y - flowerH - 5;
-      area.addChild(s);
-    });
+  for (const flower of flowers) {
+    const sprite = tileSprite(tex, flower, w);
+    sprite.x = x + .65 * w;
+    sprite.y = y;
+    area.addChild(sprite);
+    x += w;
   }
 }
 
@@ -300,13 +293,12 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
   }
   const justDrew = drawn !== null && hand.length === mem.handLen + 1;
   mem.handLen = hand.length;
-  // one row, or two on portrait phones; melds lead the final row at the left
-  const split = g.handRows === 2 ? Math.ceil(tiles.length / 2) : tiles.length;
+  const meldWidth = meldCount * .72 + p.melds.length * .35 * .72 + (meldCount ? .5 : 0);
+  const tail = meldWidth + (drawn === null ? 0 : 1.4);
+  const split = Math.min(tiles.length, Math.ceil((tiles.length + tail) / 2));
   const rows = g.handRows === 2 ? [tiles.slice(0, split), tiles.slice(split)] : [tiles];
-  const tail = 1.4 + meldCount * 0.72 + p.melds.length * 0.3 + 0.5;
   const widest = Math.max(...rows.map((r, k) => r.length + (k === rows.length - 1 ? tail : 0)));
-  // shrink the tiles so every row fits the width
-  const w = Math.min(g.handW, (g.W - 16) / widest);
+  const w = Math.min(g.handW, (g.W - 24) / widest);
   const h = (w * TILE_H) / TILE_W;
   let x = 0;
   let y = 0;
@@ -316,7 +308,8 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     const s = tileSprite(tex, t, w);
     const isSel = i === "drawn" ? sc.selected === t && selectedIdx === -1 : i === selectedIdx;
     s.x = x;
-    s.y = isSel ? y - h * 0.28 : y;
+    const lowerRow = rows.length === 2 && (i === "drawn" || i >= split);
+    s.y = isSel ? y - (lowerRow ? 2 : h * 0.28) : y;
     const playable = sc.discardable.has(t);
     if (sc.discardable.size > 0 && !playable) s.tint = 0x9aa0bf;
     stage.addChild(s);
@@ -329,7 +322,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
       s.cursor = "pointer";
       const restY = s.y;
       s.on("pointerover", () => {
-        if (!isSel) s.y = restY - 6;
+        if (!isSel) s.y = restY - (lowerRow ? 2 : 6);
       });
       s.on("pointerout", () => {
         s.y = restY;
@@ -339,17 +332,15 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
         sc.onTile(t);
       });
     }
-    if (i === "drawn" && justDrew) tweenIn(app, mem, s, { dx: w * 1.2, dy: -h * 0.3 }, 200);
+    if (i === "drawn" && justDrew) tweenIn(app, mem, s, { dx: w * 1.2, dy: lowerRow ? 0 : -h * 0.3 }, 200);
     x += w;
   };
   let offset = 0;
   rows.forEach((row, k) => {
     const last = k === rows.length - 1;
-    const rowW = (row.length + (last && drawn !== null ? 1.4 : 0)) * w
-      + (last ? meldCount * w * 0.72 + p.melds.length * w * 0.3 : 0);
-    x = Math.max(8, (g.W - rowW) / 2);
-    const handBottom = g.handRows === 2 ? 18 : g.compact ? 60 : 88;
-    y = g.H - h - handBottom - (rows.length - 1 - k) * (h + 6);
+    const rowW = (row.length + (last ? tail : 0)) * w;
+    x = (g.W - rowW) / 2;
+    y = g.H - h - g.handBottom - (rows.length - 1 - k) * (h + 6);
     // soft shadow under the row
     stage.addChild(new Graphics().roundRect(x - 10, y + h - 6, rowW + 20, 16, 8)
       .fill({ color: COLORS.shadow, alpha: 0.35 }));
@@ -364,31 +355,12 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
       place(drawn, "drawn");
     }
   });
-  // Flowers are outside the concealed hand. Draw them last so the hand can
-  // never cover them during a redraw (the old ordering made them disappear on
-  // compact/mobile layouts).
   if (p.flowers.length) {
-    const flowerW = Math.max(22, Math.min(34, g.sd * 0.9));
-    const gap = 2;
-    const trayW = p.flowers.length * (flowerW + gap) + 10;
-    const flowerH = flowerW * TILE_H / TILE_W;
-    // Anchor the tray to the actual top row of the hand.  A fixed offset from
-    // the canvas bottom put it inside the action-bar zone on short screens.
-    const handBottom = g.handRows === 2 ? 18 : g.compact ? 60 : 88;
-    const handTop = g.H - h - handBottom - (rows.length - 1) * (h + 6);
-    const flowerGap = g.compact && g.W > g.H ? 4 : 12;
-    const trayY = Math.max(8, handTop - flowerH - flowerGap);
-    // Landscape gets a dedicated lower-right slot: the centre is the own
-    // river, while the left edge is occupied by the upper player's hand.
-    const trayX = g.compact && g.W > g.H
-      ? Math.max(6, g.W - trayW - 12)
-      : Math.max(6, (g.W - trayW) / 2);
-    stage.addChild(new Graphics().roundRect(trayX, trayY - 4, trayW, flowerH + 8, 7)
-      .fill({ color: COLORS.shadow, alpha: 0.72 }).stroke({ width: 1.5, color: COLORS.gold, alpha: 0.75 }));
+    const { start, step } = footerLayout(g, p.flowers.length);
     p.flowers.forEach((flower, i) => {
-      const sprite = tileSprite(tex, flower, flowerW);
-      sprite.x = trayX + 5 + i * (flowerW + gap);
-      sprite.y = trayY;
+      const sprite = tileSprite(tex, flower, step - 2);
+      sprite.x = start + i * step;
+      sprite.y = g.H - g.footer / 2 - sprite.height / 2;
       stage.addChild(sprite);
     });
   }
@@ -417,6 +389,7 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
 
   useEffect(() => {
     let disposed = false;
+    let disconnect: (() => void) | undefined;
     const app = new Application();
     (async () => {
       const font = await ensureTileFont();
@@ -436,24 +409,19 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
       texRef.current = buildTextures(font);
       appRef.current = app;
       app.renderer.on("resize", () => redraw());
-      const refresh = () => {
-        // Safari/iOS can report the old client size immediately after a rotate.
-        window.setTimeout(() => app.renderer.resize(host.current!.clientWidth, host.current!.clientHeight), 80);
-        window.setTimeout(() => app.renderer.resize(host.current!.clientWidth, host.current!.clientHeight), 420);
-      };
-      window.addEventListener("orientationchange", refresh);
-      window.visualViewport?.addEventListener("resize", refresh);
-      (app as Application & { __mahjongRefresh?: () => void }).__mahjongRefresh = refresh;
+      const observer = new ResizeObserver(() => {
+        const el = host.current;
+        if (!disposed && el?.clientWidth && el.clientHeight)
+          app.renderer.resize(el.clientWidth, el.clientHeight);
+      });
+      observer.observe(host.current!);
+      disconnect = () => observer.disconnect();
       redraw();
     })();
     return () => {
       disposed = true;
       if (appRef.current) {
-        const appWithRefresh = appRef.current as Application & { __mahjongRefresh?: () => void };
-        if (appWithRefresh.__mahjongRefresh) {
-          window.removeEventListener("orientationchange", appWithRefresh.__mahjongRefresh);
-          window.visualViewport?.removeEventListener("resize", appWithRefresh.__mahjongRefresh);
-        }
+        disconnect?.();
         poolFor(appRef.current).destroy();
         appRef.current.destroy(true, { children: true });
         appRef.current = null;

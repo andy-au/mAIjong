@@ -5,7 +5,7 @@ import { TABLE_CLOTHS } from "@/lib/cosmetics";
 import { splitLevel, useT } from "@/lib/i18n";
 import type { GameView } from "@/lib/protocol";
 import { sfx } from "@/lib/sfx";
-import { compassSize, type TableLayout, relSeat, seatCorner, seatStamp, tableLayout } from "@/lib/tableLayout";
+import { type TableLayout, relSeat, seatCorner, seatStamp, tableLayout } from "@/lib/tableLayout";
 import { windName } from "@/lib/tiles";
 import { useAccount } from "@/store/accountStore";
 import { useGame } from "@/store/gameStore";
@@ -21,20 +21,7 @@ export function useTableLayout(handSize: 13 | 16 = 16): [(el: HTMLElement | null
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    // Mobile browsers sometimes keep the old visual viewport for one frame after
-    // rotating.  Re-measure on both events so the canvas and DOM overlays never
-    // remain locked to the previous orientation.
-    const refresh = () => {
-      window.setTimeout(update, 80);
-      window.setTimeout(update, 420);
-    };
-    window.addEventListener("orientationchange", refresh);
-    window.visualViewport?.addEventListener("resize", refresh);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("orientationchange", refresh);
-      window.visualViewport?.removeEventListener("resize", refresh);
-    };
+    return () => ro.disconnect();
   }, [el, handSize]);
   return [setEl, g];
 }
@@ -43,15 +30,15 @@ export function useTableLayout(handSize: 13 | 16 = 16): [(el: HTMLElement | null
 export function TableFelt({ g }: { g: TableLayout }) {
   const cloth = useAccount((s) => s.profile?.equipped.table) ?? "emerald";
   const [a, b] = TABLE_CLOTHS[cloth] ?? TABLE_CLOTHS.emerald;
-  const rim = g.compact ? 8 : 14;
+  const rim = 3;
   return (
-    <div data-table-felt aria-hidden="true" className="pointer-events-none absolute rounded-[36px] border-[3px] border-[#a94d11]"
+    <div data-table-felt aria-hidden="true" className="pointer-events-none absolute rounded-[20px] border border-[#b99755]"
       style={{
         left: 4, top: 4, width: g.W - 8, height: g.H - 8,
         background: "linear-gradient(90deg, #4e2110, #713514 50%, #4e2110)",
         boxShadow: "0 7px 0 #28100a, 0 16px 24px #000a, inset 0 2px 0 #e48b35aa",
       }}>
-      <div className="absolute overflow-hidden rounded-[24px] border-2 border-[#2b804e]"
+      <div className="absolute overflow-hidden rounded-[16px] border-2 border-[#2b804e]"
         style={{
           inset: rim,
           backgroundColor: a,
@@ -59,7 +46,7 @@ export function TableFelt({ g }: { g: TableLayout }) {
           backgroundSize: "33px 33px, 33px 33px, auto",
           boxShadow: "inset 0 0 0 6px #063723, inset 0 0 55px #001f16cc",
         }}>
-        <div className="absolute inset-2 rounded-[18px] border border-[#9d612b]/55" />
+        <div className="absolute inset-1 rounded-[12px] border border-[#9d612b]/55" />
       </div>
     </div>
   );
@@ -227,7 +214,7 @@ function Compass({ g, view, roundNumber, clocks }: {
   const t = useT();
   const canChi = useGame((s) => s.legal.some((action) => action.action_type.startsWith("CHI")));
   const me = view.you ?? 0;
-  const size = compassSize(g);
+  const size = g.compass;
   // our own countdown wins; otherwise show whoever is on the clock
   const clock = clocks[me] ?? view.acting.map((s) => clocks[s]).find(Boolean);
   const left = clock?.left ?? null;
@@ -240,6 +227,28 @@ function Compass({ g, view, roundNumber, clocks }: {
     lastTick.current = left;
   }, [left, clock?.mine, canChi]);
   const dice = view.dice ?? [2, 4, 6];
+  if (size < 106 && g.middle >= 148) {
+    const wind = (rel: number) => {
+      const seat = (me + rel) % 4;
+      return <span className={view.turn === seat ? "text-cyan" : "text-gold"}>
+        {windName(view.players[seat].seat_wind)}
+        {seat === view.dealer && <b className="text-red-300">莊{view.dealer_streak || ""}</b>}
+        {seat === view.break_seat && "開"}
+      </span>;
+    };
+    return <Abs x={g.cx} y={g.cy}>
+      <div data-dice-compass data-opening-seat={view.break_seat ?? ""}
+        className="grid grid-cols-[1fr_auto_1fr] items-center justify-items-center rounded-xl border border-gold/60 bg-[#09221e] text-[10px] font-bold shadow-lg"
+        style={{width: Math.min(196, g.middle - 6), height: Math.max(58, size), transform: `scale(${Math.min(1, size / 58)})`}}>
+        <span>{windName(view.round_wind)}{roundNumber}局</span>{wind(2)}
+        <span className="text-gold">{left !== null && `${left}秒`}</span>
+        {wind(3)}<div className="flex gap-1" aria-label={`骰子 ${dice.join("、")}`}>
+          {dice.map((face, i) => <MiniDie key={i} value={face} />)}
+        </div>{wind(1)}
+        <span />{wind(0)}<span>餘 {view.wall_remaining ?? view.drawable}</span>
+      </div>
+    </Abs>;
+  }
   const edges = [
     { rel: 2, position: "top-1 left-1/2 -translate-x-1/2", vertical: false },
     { rel: 0, position: "bottom-1 left-1/2 -translate-x-1/2", vertical: false },
@@ -250,7 +259,7 @@ function Compass({ g, view, roundNumber, clocks }: {
     <Abs x={g.cx} y={g.cy}>
       <div data-dice-compass data-opening-seat={view.break_seat ?? ""}
         className="relative flex select-none items-center justify-center rounded-xl border border-[#d4af37]/80 bg-gradient-to-b from-[#0b291f] to-[#061812] shadow-[0_4px_20px_#000c]"
-        style={{ width: size, height: size }}>
+        style={{ width: 132, height: 132, transform: `scale(${size / 132})` }}>
         {edges.map(({ rel, position, vertical }) => {
           const seat = (me + rel) % 4;
           const p = view.players[seat];
@@ -284,7 +293,7 @@ function Compass({ g, view, roundNumber, clocks }: {
             餘<strong className="mx-[1px] font-black text-[#00e5ff]">{view.wall_remaining ?? 0}</strong>張
           </span>
         </div>
-        {left !== null && clock && <span className={`absolute -top-2 -right-2 z-30 rounded-full border-2 border-[#e9b925] bg-[#101b2b] px-1 text-xs font-black shadow-[0_3px_8px_#0009] ${left <= 5 ? "text-zhong" : "text-[#ffd04c]"}`}
+        {left !== null && clock && <span className={`absolute top-0 right-0 z-30 rounded-full border-2 border-[#e9b925] bg-[#101b2b] px-1 text-xs font-black shadow-[0_3px_8px_#0009] ${left <= 5 ? "text-zhong" : "text-[#ffd04c]"}`}
           aria-label={t("剩餘 {n} 秒", { n: left })}>{left}秒</span>}
       </div>
     </Abs>
