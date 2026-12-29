@@ -247,7 +247,13 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
   const h = (w * TILE_H) / TILE_W;
   const sideOutset = rel === 1 || rel === 3 ? (g.compact ? 14 : 24) : 0;
   const topPanelGap = rel === 2 ? (g.compact ? 16 : 8) : 0;
-  const y = g.L / 2 - h - 8 + (g.compact ? 6 : 0) + sideOutset - topPanelGap;
+  // After rotating the side seats, local y becomes the screen's x coordinate.
+  // On narrow portrait canvases the old +L/2 anchor pushed the whole hand off
+  // screen. Pull the side rows inward while keeping the top/bottom rows intact.
+  const sideSeat = rel === 1 || rel === 3;
+  const sideY = Math.max(42, g.playW / 2 - sideLaneOffset(g) - h * 1.2);
+  const y = (sideSeat ? sideY : g.L / 2 - h - 8)
+    + (g.compact ? 6 : 0) + sideOutset - topPanelGap;
   const meldCount = p.melds.reduce((n, m) => n + m.tiles.length, 0);
   const total = p.hand_count + meldCount + p.melds.length * 0.35;
   let x = -(total * w / 2);
