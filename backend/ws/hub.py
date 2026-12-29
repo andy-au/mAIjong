@@ -172,6 +172,9 @@ class Room:
         self.quick_ratings: list[float] = []  # ratings of people who joined a quick match
         # 包牌責任 declarations of the current hand: (covering player, covered player)
         self.bao_decls: list[tuple[int, int]] = []
+        # New players may queue while a hand is in progress.  They are admitted
+        # at the next result screen by replacing an actual bot seat.
+        self.pending_joins: list[dict[str, Any]] = []
         self._dirty = False
         self._writer_task: asyncio.Task[None] | None = None
         for i, lvl in enumerate(config.bot_levels):
@@ -215,6 +218,45 @@ class Room:
             self.host_seat = idx
         self._persist()
         return idx
+
+    def queue_join(self, user_id: str | None, name: str) -> str:
+        if self.status not in ("IN_GAME", "ROUND_END"):
+            raise ValueError("game already finished")
+        for request in self.pending_joins:
+            if user_id is not None and request.get("user_id") == user_id:
+                return str(request["id"])
+        request_id = secrets.token_urlsafe(18)
+        self.pending_joins.append({"id": request_id, "user_id": user_id, "name": name,
+                                   "seat": None})
+        if self.status == "ROUND_END":
+            self.admit_pending()
+        return request_id
+
+    def pending_join(self, request_id: str) -> dict[str, Any] | None:
+        return next((r for r in self.pending_joins if r["id"] == request_id), None)
+
+    def admit_pending(self) -> bool:
+        changed = False
+        for request in self.pending_joins:
+            if request["seat"] is not None:
+                continue
+            bot_seat = next((i for i, st in enumerate(self.seats)
+                             if st is not None and st.is_bot), None)
+            if bot_seat is None:
+                break
+            old = self.seats[bot_seat]
+            if old is not None and old.agent is not None:
+                closer = getattr(old.agent, "close", None)
+                if callable(closer):
+                    closer()
+            self.seats[bot_seat] = Seat(bot_seat, user_id=request["user_id"],
+                                        name=request["name"])
+            self.config.bot_levels[bot_seat] = None
+            request["seat"] = bot_seat
+            changed = True
+        if changed:
+            self._persist()
+        return changed
 
     def public(self) -> dict[str, Any]:
         cfg = self.config
@@ -764,6 +806,9 @@ class Room:
                 updates = {}
             for seat, events in updates.items():
                 await self._send_seat(seat, "PROGRESS", {"events": events})
+        admitted = self.admit_pending()
+        if admitted:
+            await self._broadcast("ROOM_STATE", self.public())
         if self.match.finished:
             self.status = "ROUND_END" if self.kind == "PRIVATE" else "GAME_END"
             METRICS.match_finished()
@@ -782,7 +827,7 @@ class Room:
             # finished room instead of leaving an orphaned result screen.
             online_human = any(st is not None and not st.is_bot and st.sockets
                                for st in self.seats)
-            if self.kind == "PRIVATE" and online_human:
+            if self.kind == "PRIVATE" and (online_human or self.pending_joins):
                 self.result_confirmed = {i for i, st in enumerate(self.seats) if st and st.is_bot}
                 self.renewal_open = False
                 await self._broadcast("NEXT_HAND_IN", self._result_wait())

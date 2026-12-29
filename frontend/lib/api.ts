@@ -98,9 +98,11 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 }
 
 export interface JoinResult {
-  seat: number;
-  ws_token: string;
+  seat: number | null;
+  ws_token: string | null;
   room: RoomInfo;
+  pending?: boolean;
+  request_id?: string | null;
 }
 
 export interface RoomConfigInput {
@@ -128,6 +130,8 @@ export const rooms = {
   get: (code: string) => api<RoomInfo>(`/rooms/${encodeURIComponent(code)}`),
   join: (roomId: string, name?: string, seat?: number) =>
     api<JoinResult>(`/rooms/${roomId}/join`, { method: "POST", json: { name, seat } }),
+  joinStatus: (roomId: string, requestId: string) =>
+    api<JoinResult>(`/rooms/${roomId}/join-status/${encodeURIComponent(requestId)}`),
   start: (roomId: string) => api<RoomInfo>(`/rooms/${roomId}/start`, { method: "POST" }),
   quick: (name?: string, handSize: 13 | 16 = 16, config: Partial<RoomConfigInput> = {}) =>
     api<JoinResult>("/rooms/quick/join", { method: "POST", json: { name, ...config, hand_size: handSize } }),

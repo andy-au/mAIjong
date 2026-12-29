@@ -45,6 +45,7 @@ export default function RoomPage() {
   const { id } = useParams<{ id: string }>();
   const [ticket, setTicket] = useState<{ seat: number; token: string } | null | undefined>(undefined);
   const [name, setName] = useState("");
+  const [pendingJoin, setPendingJoin] = useState<{ requestId: string; name: string } | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [showRules, setShowRules] = useState(false);
   const [showChat, setShowChat] = useState(false);
@@ -86,6 +87,24 @@ export default function RoomPage() {
     return () => sock.close();
   }, [id, ticket]);
 
+  useEffect(() => {
+    if (!pendingJoin) return;
+    let stopped = false;
+    const check = async () => {
+      try {
+        const j = await rooms.joinStatus(id, pendingJoin.requestId);
+        if (!stopped && !j.pending && j.seat !== null && j.ws_token) {
+          saveTicket(id, j);
+          setPendingJoin(null);
+          setTicket({ seat: j.seat, token: j.ws_token });
+        }
+      } catch { /* keep waiting for the next result screen */ }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 2000);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [id, pendingJoin]);
+
   if (ticket === undefined) return null;
 
   if (ticket === null) {
@@ -93,10 +112,13 @@ export default function RoomPage() {
     if (invite === "missing") {
       return <MissingState title={t("找不到這個房間。")} message={t("這一桌可能已經結束，或連結打錯了。")} linkLabel={t("回大廳")} />;
     }
-    if (invite.status !== "WAITING") {
-      return <MissingState title={t("牌局已經開始了。")} message={t("這一桌已經開打，無法再入座。")} linkLabel={t("回大廳")} />;
+    if (pendingJoin) {
+      return <MissingState title={t("等待接管座位")} message={t("本局結束後會自動分配 AI 座位，下一局即可開始操作。")} linkLabel={t("回大廳")} />;
     }
-    if (!invite.seats.some((x) => x === null)) {
+    if (invite.status === "GAME_END") {
+      return <MissingState title={t("牌局已經結束")} message={t("這一桌已經結束，請重新開桌。")} linkLabel={t("回大廳")} />;
+    }
+    if (invite.status === "WAITING" && !invite.seats.some((x) => x === null)) {
       return <MissingState title={t("這桌已經坐滿了。")} message={t("請朋友另開一桌並留空位給你。")} linkLabel={t("回大廳")} />;
     }
     return (
@@ -107,12 +129,17 @@ export default function RoomPage() {
             {t("房間碼")}{" "}
             <span className="tabular font-display text-xl font-black tracking-[0.18em] text-gold">{invite.code}</span>
           </p>
+          {invite.status !== "WAITING" && <p className="mt-2 text-sm text-gold">{t("牌局進行中，加入後會在本局結束時接管 AI 座位")}</p>}
           <form className="mt-6 flex gap-2" onSubmit={async (e) => {
             e.preventDefault();
             try {
               const j = await rooms.join(id, name || undefined);
-              saveTicket(id, j);
-              setTicket({ seat: j.seat, token: j.ws_token });
+              if (j.pending && j.request_id) {
+                setPendingJoin({ requestId: j.request_id, name });
+              } else if (j.seat !== null && j.ws_token) {
+                saveTicket(id, j);
+                setTicket({ seat: j.seat, token: j.ws_token });
+              }
             } catch (err) {
               setJoinError(err instanceof ApiError ? err.message : t("無法加入"));
             }
