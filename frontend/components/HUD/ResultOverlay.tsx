@@ -75,9 +75,9 @@ function RevealHand({ hand, winTile, melds }: {
   }, [shown, hand.length]);
   const winIdx = winTile === null ? -1 : hand.lastIndexOf(winTile);
   return (
-    <div className="mt-5 flex justify-center gap-[2px] overflow-x-auto pb-1">
+    <div className="mt-5 flex max-w-full flex-wrap justify-center gap-[2px] overflow-visible pb-1">
       {hand.map((tile, i) => (
-        <span key={i} className={i < shown ? "animate-flip-in" : ""}>
+        <span key={i} className={`shrink-0 ${i < shown ? "animate-flip-in" : ""}`}>
           <TileImage id={i < shown ? tile : null} width={30}
             className={i === winIdx && shown >= hand.length
               ? "rounded-md shadow-[0_0_14px_rgb(255_204_61/0.95)] ring-4 ring-gold" : ""} />
