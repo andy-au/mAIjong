@@ -290,7 +290,7 @@ select::-ms-expand {
   .table-score { width: 130px; min-width: 130px; height: 38px; font-size: 18px; }
 }
 @media (max-width: 640px) and (orientation: portrait) {
-  .mahjong-top-controls { top: 110px; right: 16px; }
+  .mahjong-top-controls { top: 24px; right: 16px; }
 }
 @keyframes dice-tumble {
   0% { opacity: .3; transform: translateY(-60px) rotate(0); }
