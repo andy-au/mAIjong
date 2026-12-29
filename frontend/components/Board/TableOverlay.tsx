@@ -155,10 +155,8 @@ function TablePortrait({ name, size, active }: { name: string; size: number; act
 
 /** Seat panels, the centre compass and call stamps, drawn over the canvas. */
 export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
-  baoBy, canBao, onBao }: {
+  canBao, onBao }: {
   g: TableLayout; view: GameView; names: string[]; roundNumber?: number; timeLimit?: number | null;
-  /** covered seat (as a string key) -> the player who offered to cover */
-  baoBy?: Record<string, number>;
   /** whether this seat may still be covered by me */
   canBao?: (seat: number) => boolean;
   onBao?: (seat: number) => void;
@@ -195,9 +193,6 @@ export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
                   {view.dealer === p.seat && <span className="rounded bg-zhong px-0.5 text-[9px] font-black">{t("莊")}</span>}
                   {view.break_seat === p.seat && <span className="rounded bg-gold px-0.5 text-[9px] font-black text-ink">開牌</span>}
                   {p.declared_ting && <span className="rounded bg-pink px-0.5 text-[9px] font-black">{t("MIGI")}</span>}
-                  {baoBy?.[String(p.seat)] !== undefined && (
-                    <span className="rounded bg-gold px-0.5 text-[9px] font-black text-ink">{t("包")}</span>
-                  )}
                 </div>
               </div>
               {onBao && canBao?.(p.seat) && (

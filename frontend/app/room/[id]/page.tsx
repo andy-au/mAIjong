@@ -152,7 +152,6 @@ export default function RoomPage() {
             <TableHud g={layout} view={view} names={names}
               roundNumber={((view.dealer - (room.match?.first_dealer ?? view.dealer) + 4) % 4) + 1}
               timeLimit={room.config.time_limit}
-              baoBy={view.bao}
               canBao={canBao}
               onBao={declareBao} />
           )}
