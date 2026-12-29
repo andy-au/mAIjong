@@ -2,7 +2,6 @@
 
 import { GameButton } from "@/components/Game/GameButton";
 import { TileImage } from "@/components/Hand/TileImage";
-import { HintButton } from "@/components/HUD/HintPanel";
 import { useT } from "@/lib/i18n";
 import type { Action } from "@/lib/protocol";
 import { tileName } from "@/lib/tiles";
@@ -13,44 +12,6 @@ const CHI_OFFSETS: Record<string, [number, number, number]> = {
   CHI_MID: [-1, 0, 1],
   CHI_HIGH: [0, 1, 2],
 };
-
-/** Tiles the hand would wait on after discarding the selected tile, with copies left. */
-function WaitsPreview({ tile }: { tile: number }) {
-  const t = useT();
-  const waits = useGame((s) => s.waits[String(tile)]);
-  if (!waits?.length) return null;
-  const total = waits.reduce((n, [, left]) => n + left, 0);
-  return (
-    <div className="panel flex animate-pop-in items-center gap-2 px-3 py-2" aria-live="polite">
-      <span className="text-sm font-black text-jade">{t("聽")}</span>
-      {waits.map(([w, left]) => (
-        <span key={w} className="flex flex-col items-center">
-          <TileImage id={w} width={26} />
-          <span className={`tabular text-xs font-black ${left === 0 ? "text-zhong" : "text-ivory"}`}>×{left}</span>
-        </span>
-      ))}
-      <span className="text-xs text-mist">{t("共 {n} 張", { n: total })}</span>
-    </div>
-  );
-}
-
-/** Copies of a tile already visible on the table: every river and exposed meld. */
-function SeenCount({ tile }: { tile: number }) {
-  const t = useT();
-  const view = useGame((s) => s.view);
-  if (!view || tile >= 34) return null;
-  let n = 0;
-  for (const p of view.players) {
-    n += p.discards.filter((x) => x === tile).length;
-    for (const m of p.melds) n += m.tiles.filter((x) => x === tile).length;
-  }
-  return (
-    <span className="panel flex animate-pop-in items-center gap-1.5 px-3 py-2 text-sm font-black">
-      <TileImage id={tile} width={20} />
-      {t("場上已見 {n} 張", { n })}
-    </span>
-  );
-}
 
 /** After calling MIGI, the waits and copies left stay on screen. */
 export function ReadyWaits() {
@@ -78,8 +39,6 @@ export function ActionBar() {
   const selected = useGame((s) => s.selected);
   const view = useGame((s) => s.view);
   const act = useGame((s) => s.act);
-  const deadline = useGame((s) => s.deadline);
-  const send = useGame((s) => s.sender);
   const t = useT();
   if (!view) return null;
 
@@ -91,21 +50,12 @@ export function ActionBar() {
   const pon = find("PON");
   const kongs = legal.filter((a) => a.action_type === "KONG");
   const chis = legal.filter((a) => a.action_type.startsWith("CHI"));
-  const discard = selected !== null ? find("DISCARD", selected) : undefined;
   const ting = selected !== null ? find("TING", selected) : undefined;
   const lastTile = view.last_discard?.[1] ?? null;
   const chiChoices = chis.length > 0 && lastTile !== null ? chis : [];
 
   return (
     <div className="flex flex-wrap items-end justify-end gap-1.5 sm:gap-3" role="group" aria-label={t("可執行的動作")}>
-      {selected !== null && <SeenCount tile={selected} />}
-      {selected !== null && discardPhase && <WaitsPreview tile={selected} />}
-      <HintButton />
-      {deadline !== null && (
-        <GameButton variant="ghost" size="sm" onClick={() => send?.({ type: "EXTEND_TIME" })}>
-          {t("延長 15 秒")}
-        </GameButton>
-      )}
       {chiChoices.length > 0 ? chiChoices.map((action) => (
         <button key={action.action_type} type="button"
           onClick={() => act(action)}
@@ -134,11 +84,6 @@ export function ActionBar() {
       {ting && (
         <GameButton variant="pink" size="lg" aria-keyshortcuts="T" className="animate-pop-in" onClick={() => act(ting)}>
           {t("MIGI（打出 {tile}）", { tile: tileName(selected as number) })}
-        </GameButton>
-      )}
-      {discard && (
-        <GameButton variant="blue" size="lg" aria-keyshortcuts="Enter" className="animate-pop-in" onClick={() => act(discard)}>
-          {t("打出 {tile}", { tile: tileName(selected as number) })}
         </GameButton>
       )}
       {pass && (
