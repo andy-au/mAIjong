@@ -16,15 +16,16 @@ export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16) {
   const handBottom = footer + 4;
   const actionHeight = stacked ? 56 : 0;
   const bottom = H - handBottom - handRows * (handH + 6) - handH * .32 - actionHeight;
-  const panel = compact ? 112 : 144;
-  const rail = portrait ? 0 : panel + 28;
-  const topSpan = portrait ? W - 28 : W - 2 * rail;
+  const panel = compact ? 92 : 114;
+  const topSpan = portrait ? W - 28 : W - 2 * (panel + 28);
   const topW = Math.min(32, topSpan / 18, H * .052);
   const topY = portrait ? 64 : 14;
-  const top = topY + topW * ratio + (portrait ? (compact ? 54 : 66) : 9);
+  const top = portrait ? topY + topW * ratio + (compact ? 48 : 56) : topY + topW * ratio + 9;
+  // Short displays put the side racks alongside the top controls.
+  const rail = portrait ? 10 : top < 65 ? 120 : compact ? 82 : 100;
   const L = Math.max(40, bottom - top);
   const sideW = Math.min(32, L / 17, W * .049);
-  const playW = W - 2 * (portrait ? 10 : rail);
+  const playW = W - 2 * rail;
   const field = playW - 2 * (sideW * ratio + 9);
   const middle = field * (portrait ? .46 : H < 360 ? .58 : .51);
   const compass = Math.min(132, middle - 6, L * (stacked ? .32 : .39));
@@ -35,12 +36,13 @@ export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16) {
 
 export function seatCorner(rel: number, g: TableLayout) {
   const margin = g.panel / 2 + 12;
-  const sideY = g.portrait ? g.cy - g.L / 2 - (g.compact ? 27 : 33) : g.cy;
+  const sideY = g.portrait ? g.cy - g.L / 2 - (g.compact ? 24 : 28) : Math.max(g.cy, 65 + g.panel / 2);
+  const sideX = g.portrait ? margin : g.compact ? 27 : 33;
   return [
     { x: margin, y: g.H - g.footer / 2 },
-    { x: g.W - margin, y: sideY },
+    { x: g.W - sideX, y: sideY },
     { x: g.portrait && g.W >= 350 ? g.cx : margin, y: g.compact ? 30 : 34 },
-    { x: margin, y: sideY },
+    { x: sideX, y: sideY },
   ][rel];
 }
 

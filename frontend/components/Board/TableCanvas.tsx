@@ -4,7 +4,7 @@ import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { useEffect, useRef } from "react";
 import type { GameView, MeldView, PlayerView } from "@/lib/protocol";
 import { sfx } from "@/lib/sfx";
-import { footerLayout, seatCorner, riverGrid, type TableLayout, relSeat, tableLayout } from "@/lib/tableLayout";
+import { footerLayout, riverGrid, type TableLayout, relSeat, tableLayout } from "@/lib/tableLayout";
 import { TILE_H, TILE_W, ensureTileFont, tileBack, tileCanvas } from "@/lib/tilePainter";
 import { useLocale } from "@/lib/i18n";
 import { useAccount } from "@/store/accountStore";
@@ -205,12 +205,14 @@ function render(app: Application, tex: Textures, sc: Scene) {
     stage.addChild(area);
     drawRiver(app, mem, area, tex, p, g, rel % 2 === 1, !!last && last[0] === p.seat, sc.selected);
     if (rel % 2 && !g.portrait && p.flowers.length) {
-      const pos = seatCorner(rel, g);
-      const size = Math.min(g.compact ? 20 : 26, g.panel / p.flowers.length - 1, (g.L / 2 - 26) * .75);
+      const center = (rel === 3 ? 0 : g.W) + (rel === 3 ? 1 : -1) * (g.compact ? 62 : 76);
+      const size = Math.min(g.compact ? 20 : 26, g.L / p.flowers.length - 1);
       p.flowers.forEach((id, i) => {
         const flower = tileSprite(tex, id, size);
-        flower.x = pos.x + (i - p.flowers.length / 2) * (size + 1);
-        flower.y = pos.y + (g.compact ? 25 : 30);
+        flower.rotation = rel === 3 ? Math.PI / 2 : -Math.PI / 2;
+        const dir = rel === 3 ? 1 : -1;
+        flower.x = center + dir * flower.height / 2;
+        flower.y = g.cy + dir * (i - p.flowers.length / 2) * (size + 1);
         stage.addChild(flower);
       });
     }

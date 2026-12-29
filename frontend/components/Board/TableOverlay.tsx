@@ -120,26 +120,6 @@ function useTurnClock(view: GameView, timeLimit: number | null): Record<number, 
   return out;
 }
 
-function TablePortrait({ name, size, active }: { name: string; size: number; active: boolean }) {
-  const code = [...name].reduce((n, ch) => n + (ch.codePointAt(0) ?? 0), 0);
-  const shirt = ["#366db2", "#9a5362", "#327f75", "#7857a9"][code % 4];
-  const hair = ["#2b211d", "#4b2a23", "#221d2d", "#573b2a"][code % 4];
-  const skin = ["#edbc8f", "#e8ac82", "#d99b75", "#f0c49d"][code % 4];
-  return <svg aria-hidden="true" viewBox="0 0 48 48"
-    className={`shrink-0 rounded-lg border-2 border-[#e9cb8c] shadow-[0_2px_0_#513821] ${active ? "animate-pulse-glow" : ""}`}
-    style={{ width: size, height: size }}>
-    <rect width="48" height="48" fill="#7897a6" />
-    <path d="M0 42C9 33 17 34 24 35s16-2 24 7v6H0Z" fill={shirt} />
-    <path d="M19 29h10v10H19z" fill={skin} />
-    <ellipse cx="24" cy="22" rx="12" ry="14" fill={skin} />
-    <path d="M12 21C10 8 17 5 24 5c8 0 14 4 12 16l-3-5-4-3-9 2-6-2Z" fill={hair} />
-    <path d="M17 19h5m5 0h5" stroke={hair} strokeWidth="1.5" strokeLinecap="round" />
-    <circle cx="19" cy="22" r="1.1" fill="#252628" />
-    <circle cx="29" cy="22" r="1.1" fill="#252628" />
-    <path d="M24 23l-1 4h2m-5 3q4 3 8 0" fill="none" stroke="#975d55" strokeWidth="1" strokeLinecap="round" />
-  </svg>;
-}
-
 /** Seat panels, the centre compass and call stamps, drawn over the canvas. */
 export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
   canBao, onBao }: {
@@ -163,8 +143,8 @@ export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
         return (
           <Abs key={p.seat} x={pos.x} y={pos.y}>
             <div data-seat-panel={rel} aria-label={name} className={`table-seat-card relative flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors duration-300 ${
-              acting ? "ring-2 ring-[#e5b760]" : ""}`} style={{ width: g.compact ? 112 : 144, height: g.compact ? 34 : 44 }}>
-              <TablePortrait name={name} size={g.compact ? 24 : 30} active={acting && !clock} />
+              acting ? "ring-2 ring-[#e5b760]" : ""}`} style={{ width: g.panel, height: g.compact ? 32 : 38,
+                transform: !g.portrait && rel % 2 ? `rotate(${rel === 3 ? 90 : -90}deg)` : undefined }}>
               <div className="min-w-0 flex-1 leading-tight">
                 <div className="flex items-center gap-0.5">
                   <span className="rounded bg-ivory/90 px-0.5 text-[10px] font-black text-ink">{windName(p.seat_wind)}</span>
@@ -173,8 +153,8 @@ export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
                     <span className={`tabular text-[10px] font-black ${clock.left <= 5 ? "text-zhong" : "text-cyan"}`}>{clock.left}</span>
                   )}
                 </div>
-                <div className="flex items-center gap-1">
-                  <span className={`tabular text-[11px] font-black ${p.score > 0 ? "text-jade" : p.score < 0 ? "text-zhong" : "text-mist"}`}>
+                <div className="flex items-center gap-0.5 whitespace-nowrap">
+                  <span className={`tabular min-w-0 truncate text-[11px] font-black ${p.score > 0 ? "text-jade" : p.score < 0 ? "text-zhong" : "text-mist"}`}>
                     {p.score > 0 ? `+${p.score}` : p.score}
                   </span>
                   {view.dealer === p.seat && <span className="rounded bg-zhong px-0.5 text-[9px] font-black">{t("莊")}</span>}
