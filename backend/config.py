@@ -25,7 +25,12 @@ class Settings:
     database_url: str = f"sqlite:///{DATA_DIR / 'maijong.db'}"
     secret_key: str = "dev-only-secret-key-change-me-in-production"
     redis_url: str | None = None
-    cors_origins: list[str] = field(default_factory=lambda: ["http://localhost:3000"])
+    cors_origins: list[str] = field(default_factory=lambda: [
+        "http://localhost:3000",
+        # Production frontend. CORS_ORIGINS can still override this for a
+        # custom domain or a local LAN deployment.
+        "https://frontend-snowy-two-13.vercel.app",
+    ])
     # extra allowed origins as a regex; defaults to local/LAN addresses on a SQLite (dev) setup
     cors_origin_regex: str | None = None
     debug: bool = False

@@ -453,6 +453,10 @@ class RuleAgent:
     ) -> float:
         if a.type is ActionType.HU:
             return 1000.0
+        # PASS can be present in synthetic response states and in tests that
+        # probe a bot's win preference. It has no discard tile to score.
+        if a.type is ActionType.PASS:
+            return 0.0
         if a.type is ActionType.KONG:
             assert a.tile is not None
             c = list(counts)

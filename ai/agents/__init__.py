@@ -153,6 +153,12 @@ def create_agent(level: int, seed: int | None = None, *, hand_size: int = 16) ->
     """Lv1 random; Lv2-3 rule-based; Lv4 DQN and Lv5 PPO when a checkpoint exists
     (checkpoints/dqn_latest.pt, checkpoints/ppo_latest.pt), otherwise a low-temperature
     rule agent."""
+    # A Hong Kong table cannot be played by a purely random bot: the table
+    # rejects sub-three-faan wins, so random level-1 play would spend the whole
+    # hand building dead tenpai shapes. Give every 13-tile level the same
+    # faan-aware route planner, with a higher temperature for beginners.
+    if level <= 1 and hand_size == 13:
+        return RuleAgent(3.0, seed, params=_with_danger(HK_PARAMS or RuleParams(), 13))
     if level <= 1:
         return RandomAgent(seed, take_wins=hand_size == 13)
     temperature = LEVEL_TEMPERATURE.get(level, 1.5)

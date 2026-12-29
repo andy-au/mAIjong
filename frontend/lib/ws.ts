@@ -8,10 +8,23 @@ export class GameSocket {
   private closed = false;
   private retries = 0;
   private ping: ReturnType<typeof setInterval> | null = null;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly wake = () => {
+    if (this.closed || this.ws?.readyState === WebSocket.OPEN) return;
+    this.ws?.close();
+    this.connect();
+  };
 
   constructor(private roomId: string, private token: string | null) {}
 
   connect() {
+    if (this.closed) return;
+    if (typeof window !== "undefined") {
+      window.removeEventListener("online", this.wake);
+      window.addEventListener("online", this.wake);
+      window.removeEventListener("visibilitychange", this.wake);
+      window.addEventListener("visibilitychange", this.wake);
+    }
     const store = useGame.getState();
     store.setStatus(this.retries ? "reconnecting" : "connecting");
     // batch=1: the server packs each burst of messages into one BATCH frame (SPEC P11-7)
@@ -43,7 +56,8 @@ export class GameSocket {
       }
       this.retries += 1;
       useGame.getState().setStatus("reconnecting");
-      setTimeout(() => this.connect(), Math.min(10_000, 500 * 2 ** this.retries));
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = setTimeout(() => this.connect(), Math.min(10_000, 500 * 2 ** this.retries));
     };
   }
 
@@ -54,6 +68,11 @@ export class GameSocket {
   close() {
     this.closed = true;
     if (this.ping) clearInterval(this.ping);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("online", this.wake);
+      window.removeEventListener("visibilitychange", this.wake);
+    }
     this.ws?.close();
   }
 }

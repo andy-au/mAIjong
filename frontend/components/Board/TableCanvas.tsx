@@ -260,10 +260,10 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
     x += w - 1;
   }
   p.flowers.forEach((f, i) => {
-    const s = tileSprite(tex, f, w * 0.72);
+    const s = tileSprite(tex, f, Math.max(w * 0.9, 24));
     // clear of the seat badges, which sit in the corners (0.4 L from the centre)
     s.x = -g.L / 2 + Math.max(12, g.L * 0.26) + i * (w * 0.72 - 1);
-    s.y = y - h * 0.85;
+    s.y = y - h * 1.05;
     area.addChild(s);
   });
 }
@@ -283,15 +283,6 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     }
   }
   const justDrew = drawn !== null && hand.length === mem.handLen + 1;
-  // Keep the player's own exposed flowers visible beside the hand. They are not
-  // part of the concealed hand array, so the hand renderer never shows them.
-  const flowerW = Math.max(18, g.sd * 0.72);
-  p.flowers.forEach((flower, i) => {
-    const sprite = tileSprite(tex, flower, flowerW);
-    sprite.x = -g.playW / 2 + i * (flowerW + 2);
-    sprite.y = g.H / 2 - g.handH - sprite.height - 12;
-    stage.addChild(sprite);
-  });
   mem.handLen = hand.length;
   // one row, or two on portrait phones; melds lead the final row at the left
   const split = g.handRows === 2 ? Math.ceil(tiles.length / 2) : tiles.length;
@@ -357,6 +348,23 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
       place(drawn, "drawn");
     }
   });
+  // Flowers are outside the concealed hand. Draw them last so the hand can
+  // never cover them during a redraw (the old ordering made them disappear on
+  // compact/mobile layouts).
+  if (p.flowers.length) {
+    const flowerW = Math.max(22, Math.min(34, g.sd * 0.9));
+    const gap = 2;
+    const trayW = p.flowers.length * (flowerW + gap) + 10;
+    const trayY = g.H - h - (g.handRows === 2 ? g.handBlock + 6 : g.handBlock) - flowerW * 0.55;
+    stage.addChild(new Graphics().roundRect(Math.max(6, (g.W - trayW) / 2), trayY - 4, trayW, flowerW * TILE_H / TILE_W + 8, 7)
+      .fill({ color: COLORS.shadow, alpha: 0.72 }).stroke({ width: 1.5, color: COLORS.gold, alpha: 0.75 }));
+    p.flowers.forEach((flower, i) => {
+      const sprite = tileSprite(tex, flower, flowerW);
+      sprite.x = Math.max(11, (g.W - trayW) / 2 + 5 + i * (flowerW + gap));
+      sprite.y = trayY;
+      stage.addChild(sprite);
+    });
+  }
 }
 
 /** A fixed view to render instead of the live game store (replays). */
@@ -401,11 +409,24 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
       texRef.current = buildTextures(font);
       appRef.current = app;
       app.renderer.on("resize", () => redraw());
+      const refresh = () => {
+        // Safari/iOS can report the old client size immediately after a rotate.
+        window.setTimeout(() => app.renderer.resize(host.current!.clientWidth, host.current!.clientHeight), 80);
+        window.setTimeout(() => app.renderer.resize(host.current!.clientWidth, host.current!.clientHeight), 420);
+      };
+      window.addEventListener("orientationchange", refresh);
+      window.visualViewport?.addEventListener("resize", refresh);
+      (app as Application & { __mahjongRefresh?: () => void }).__mahjongRefresh = refresh;
       redraw();
     })();
     return () => {
       disposed = true;
       if (appRef.current) {
+        const appWithRefresh = appRef.current as Application & { __mahjongRefresh?: () => void };
+        if (appWithRefresh.__mahjongRefresh) {
+          window.removeEventListener("orientationchange", appWithRefresh.__mahjongRefresh);
+          window.visualViewport?.removeEventListener("resize", appWithRefresh.__mahjongRefresh);
+        }
         poolFor(appRef.current).destroy();
         appRef.current.destroy(true, { children: true });
         appRef.current = null;

@@ -169,6 +169,10 @@ export default function RoomPage() {
               <button onClick={() => { setShowRules(true); setShowMenu(false); }} className="table-top-button w-full justify-start px-3">規則</button>
               <button onClick={() => { setShowChat((open) => !open); setShowMenu(false); }} className="table-top-button w-full justify-start px-3">紀錄／聊天</button>
               <button onClick={() => { setShowScores(true); setShowMenu(false); }} className="table-top-button w-full justify-start px-3">{t("分數明細")}</button>
+              <div className="rounded-lg border border-gold/30 bg-black/20 px-3 py-2 text-left">
+                <div className="text-[10px] text-mist">{t("房間號碼")}</div>
+                <div className="tabular mt-0.5 font-display text-lg font-black tracking-[0.18em] text-gold">{room.code}</div>
+              </div>
               <Link href="/" aria-label={t("回大廳")} className="table-top-button w-full justify-start px-3">回大廳</Link>
               <div className="flex items-center justify-between px-1 text-sm text-ivory"><span>語言</span><LocaleToggle /></div>
             </div>}

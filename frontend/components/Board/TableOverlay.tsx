@@ -6,7 +6,7 @@ import { splitLevel, useT } from "@/lib/i18n";
 import type { GameView } from "@/lib/protocol";
 import { sfx } from "@/lib/sfx";
 import { compassSize, type TableLayout, relSeat, seatCorner, seatStamp, tableLayout } from "@/lib/tableLayout";
-import { windName } from "@/lib/tiles";
+import { tileName, windName } from "@/lib/tiles";
 import { useAccount } from "@/store/accountStore";
 import { useGame } from "@/store/gameStore";
 
@@ -21,7 +21,20 @@ export function useTableLayout(handSize: 13 | 16 = 16): [(el: HTMLElement | null
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    return () => ro.disconnect();
+    // Mobile browsers sometimes keep the old visual viewport for one frame after
+    // rotating.  Re-measure on both events so the canvas and DOM overlays never
+    // remain locked to the previous orientation.
+    const refresh = () => {
+      window.setTimeout(update, 80);
+      window.setTimeout(update, 420);
+    };
+    window.addEventListener("orientationchange", refresh);
+    window.visualViewport?.addEventListener("resize", refresh);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("orientationchange", refresh);
+      window.visualViewport?.removeEventListener("resize", refresh);
+    };
   }, [el, handSize]);
   return [setEl, g];
 }
@@ -182,6 +195,12 @@ export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
                   {view.dealer === p.seat && <span className="rounded bg-zhong px-0.5 text-[9px] font-black">{t("莊")}</span>}
                   {view.break_seat === p.seat && <span className="rounded bg-gold px-0.5 text-[9px] font-black text-ink">開牌</span>}
                   {p.declared_ting && <span className="rounded bg-pink px-0.5 text-[9px] font-black">{t("MIGI")}</span>}
+                  {p.flowers.length > 0 && (
+                    <span title={p.flowers.map(tileName).join("、")}
+                      className="rounded border border-gold/70 bg-gold/20 px-0.5 text-[9px] font-black text-gold">
+                      {t("花")}{p.flowers.length}
+                    </span>
+                  )}
                   {baoBy?.[String(p.seat)] !== undefined && (
                     <span className="rounded bg-gold px-0.5 text-[9px] font-black text-ink">{t("包")}</span>
                   )}
