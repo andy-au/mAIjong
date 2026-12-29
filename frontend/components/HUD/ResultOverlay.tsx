@@ -92,6 +92,19 @@ function RevealHand({ hand, winTile, melds }: {
   );
 }
 
+function FlowerSummary({ flowers }: { flowers: number[] }) {
+  const t = useT();
+  if (!flowers.length) return null;
+  return (
+    <div className="mt-4 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2">
+      <p className="mb-1 text-center text-xs font-black tracking-wide text-gold">{t("花牌")}</p>
+      <div className="flex flex-wrap justify-center gap-1.5">
+        {flowers.map((tile, i) => <TileImage key={`${tile}-${i}`} id={tile} width={28} />)}
+      </div>
+    </div>
+  );
+}
+
 type Flight = { key: string; x: number; y: number; dy: number; delay: number };
 
 /** Payments table; coins fly from every payer's row to the winner's. */
@@ -316,6 +329,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
               )}
             </div>
             {stage >= 1 && <RevealHand hand={win.hand ?? []} winTile={win.win_tile ?? null} melds={win.melds} />}
+            {stage >= 1 && <FlowerSummary flowers={win.flowers ?? []} />}
             {stage >= 2 && (
               <div className="mt-5 grid gap-4 sm:grid-cols-[1fr_auto]">
                 <ul className="grid grid-cols-2 gap-x-4 gap-y-1">

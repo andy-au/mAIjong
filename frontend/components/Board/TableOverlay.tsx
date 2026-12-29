@@ -6,7 +6,7 @@ import { splitLevel, useT } from "@/lib/i18n";
 import type { GameView } from "@/lib/protocol";
 import { sfx } from "@/lib/sfx";
 import { compassSize, type TableLayout, relSeat, seatCorner, seatStamp, tableLayout } from "@/lib/tableLayout";
-import { tileName, windName } from "@/lib/tiles";
+import { windName } from "@/lib/tiles";
 import { useAccount } from "@/store/accountStore";
 import { useGame } from "@/store/gameStore";
 
@@ -195,12 +195,6 @@ export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
                   {view.dealer === p.seat && <span className="rounded bg-zhong px-0.5 text-[9px] font-black">{t("莊")}</span>}
                   {view.break_seat === p.seat && <span className="rounded bg-gold px-0.5 text-[9px] font-black text-ink">開牌</span>}
                   {p.declared_ting && <span className="rounded bg-pink px-0.5 text-[9px] font-black">{t("MIGI")}</span>}
-                  {p.flowers.length > 0 && (
-                    <span title={p.flowers.map(tileName).join("、")}
-                      className="rounded border border-gold/70 bg-gold/20 px-0.5 text-[9px] font-black text-gold">
-                      {t("花")}{p.flowers.length}
-                    </span>
-                  )}
                   {baoBy?.[String(p.seat)] !== undefined && (
                     <span className="rounded bg-gold px-0.5 text-[9px] font-black text-ink">{t("包")}</span>
                   )}

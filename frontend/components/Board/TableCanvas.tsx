@@ -260,10 +260,12 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
     x += w - 1;
   }
   p.flowers.forEach((f, i) => {
-    const s = tileSprite(tex, f, Math.max(w * 0.9, 24));
+    // Opponent flowers live in a compact strip above the meld row, not on top
+    // of it. They are deliberately smaller than exposed meld tiles.
+    const s = tileSprite(tex, f, Math.max(w * 0.62, 16));
     // clear of the seat badges, which sit in the corners (0.4 L from the centre)
     s.x = -g.L / 2 + Math.max(12, g.L * 0.26) + i * (w * 0.72 - 1);
-    s.y = y - h * 1.05;
+    s.y = y - h * 1.48;
     area.addChild(s);
   });
 }
@@ -355,8 +357,11 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     const flowerW = Math.max(22, Math.min(34, g.sd * 0.9));
     const gap = 2;
     const trayW = p.flowers.length * (flowerW + gap) + 10;
-    const trayY = g.H - h - (g.handRows === 2 ? g.handBlock + 6 : g.handBlock) - flowerW * 0.55;
-    stage.addChild(new Graphics().roundRect(Math.max(6, (g.W - trayW) / 2), trayY - 4, trayW, flowerW * TILE_H / TILE_W + 8, 7)
+    const flowerH = flowerW * TILE_H / TILE_W;
+    // Keep the tray above the action bar; previously the bar could cover the
+    // flowers when a call/胡 action appeared at the bottom of the screen.
+    const trayY = g.H - g.handBlock - flowerH - 72;
+    stage.addChild(new Graphics().roundRect(Math.max(6, (g.W - trayW) / 2), trayY - 4, trayW, flowerH + 8, 7)
       .fill({ color: COLORS.shadow, alpha: 0.72 }).stroke({ width: 1.5, color: COLORS.gold, alpha: 0.75 }));
     p.flowers.forEach((flower, i) => {
       const sprite = tileSprite(tex, flower, flowerW);
