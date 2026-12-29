@@ -4,7 +4,7 @@ import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { useEffect, useRef } from "react";
 import type { GameView, MeldView, PlayerView } from "@/lib/protocol";
 import { sfx } from "@/lib/sfx";
-import { compassSize, type TableLayout, relSeat, tableLayout } from "@/lib/tableLayout";
+import { compassSize, sideLaneOffset, type TableLayout, relSeat, tableLayout } from "@/lib/tableLayout";
 import { TILE_H, TILE_W, ensureTileFont, tileBack, tileCanvas } from "@/lib/tilePainter";
 import { useLocale } from "@/lib/i18n";
 import { useAccount } from "@/store/accountStore";
@@ -199,7 +199,7 @@ function render(app: Application, tex: Textures, sc: Scene) {
   for (const p of sc.view.players) {
     const rel = relSeat(p.seat, me);
     const area = new Container();
-    const sideOffset = (g.playW - g.L) / 2;
+    const sideOffset = sideLaneOffset(g);
     area.x = g.cx + (rel === 1 ? sideOffset : rel === 3 ? -sideOffset : 0);
     area.y = g.cy;
     area.rotation = (-rel * Math.PI) / 2;

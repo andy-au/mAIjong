@@ -56,6 +56,13 @@ export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16): Table
 /** Seat position relative to the viewer: 0 bottom (you), 1 right, 2 top, 3 left. */
 export const relSeat = (seat: number, me: number) => (seat - me + 4) % 4;
 
+/** Horizontal lane for the two side players' rivers/overlays. */
+export function sideLaneOffset(g: TableLayout): number {
+  return g.H > g.W * 1.25
+    ? Math.max(48, Math.min(90, g.W * 0.18))
+    : (g.playW - g.L) / 2;
+}
+
 /** Player panels overlay the table corners, leaving the four discard rivers clear. */
 export const PANEL_W = 144;
 
@@ -67,7 +74,7 @@ export function seatCorner(rel: number, g: TableLayout): { x: number; y: number 
   const edgeX = g.compact ? 62 : 82;
   const panelW = g.compact ? 112 : PANEL_W;
   const panelH = g.compact ? 34 : 44;
-  const sideOffset = (g.playW - g.L) / 2;
+  const sideOffset = sideLaneOffset(g);
   const opponentH = g.sdH * 0.98;
   const sideY = g.L / 2 - opponentH - 8 + (g.compact ? 20 : 24);
   const sideHandX = sideOffset + sideY;
@@ -97,7 +104,7 @@ export function seatCorner(rel: number, g: TableLayout): { x: number; y: number 
 /** Where a seat's call stamp appears (in front of that player's river). */
 export function seatStamp(rel: number, g: TableLayout): { x: number; y: number } {
   const d = g.L * 0.22;
-  const side = (g.playW - g.L) / 2 + d;
+  const side = sideLaneOffset(g) + d;
   return [
     { x: g.cx, y: g.cy + d },
     { x: g.cx + side, y: g.cy },
