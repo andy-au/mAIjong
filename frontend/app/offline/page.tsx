@@ -2,7 +2,7 @@ import { GameIcon } from "@/components/Game/GameIcon";
 import { WifiOff } from "lucide-react";
 import { OfflineBody } from "./OfflineBody";
 
-export const metadata = { title: "離線中 · 麥醬 mAIjong" };
+export const metadata = { title: "離線中 · 雀龍 Powered by 麥醬" };
 
 export default function OfflinePage() {
   return (

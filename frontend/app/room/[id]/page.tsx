@@ -182,7 +182,7 @@ export default function RoomPage() {
               canBao={canBao}
               onBao={declareBao} />
           )}
-          <h1 className="sr-only">雀龍 Powered by 麥缯</h1>
+          <h1 className="sr-only">雀龍 Powered by 麥醬</h1>
           <div className="mahjong-top-controls absolute top-7 right-7 z-30 flex items-start gap-2 max-sm:top-4 max-sm:right-4">
             <PushToTalk compact />
             <button type="button" aria-label="牌桌選單" aria-expanded={showMenu} aria-controls="table-controls-menu"

@@ -9,14 +9,14 @@ import "@/lib/fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "雀龍 Powered by 麥缯",
+  title: "雀龍 Powered by 麥醬",
   description: "香港十三張與台灣十六張麻將：線上對戰與 AI 對手",
   applicationName: "雀龍",
   authors: [{ name: "ShiYu Huang (黃士育)", url: "https://github.com/ShiYu0318" }],
   creator: "ShiYu Huang (黃士育)",
   appleWebApp: { capable: true, title: "雀龍", statusBarStyle: "black-translucent" },
   icons: {
-    icon: [{ url: "/icons/icon-192.png", sizes: "192x192" }],
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     apple: "/icons/apple-touch-icon.png",
   },
 };

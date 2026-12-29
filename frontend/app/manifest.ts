@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "麥醬 mAIjong",
-    short_name: "麥醬",
+    name: "雀龍 Powered by 麥醬",
+    short_name: "雀龍",
     description: "台灣十六張麻將：線上對戰、AI 對手與牌技練習",
     lang: "zh-Hant-TW",
     start_url: "/",
