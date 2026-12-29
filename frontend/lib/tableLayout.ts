@@ -62,7 +62,8 @@ export function sideLaneOffset(g: TableLayout): number {
   // extra play width is too small there, pulling East/West rivers into the
   // compass. Give the side seats their own outer lanes.
   if (g.compact && g.W > g.H) {
-    return Math.max((g.playW - g.L) / 2, g.W * 0.26);
+    const edgeLane = Math.min(g.W * 0.36, g.W / 2 - 80);
+    return Math.max((g.playW - g.L) / 2, edgeLane);
   }
   return g.H > g.W * 1.25
     ? Math.max(48, Math.min(90, g.W * 0.18))
