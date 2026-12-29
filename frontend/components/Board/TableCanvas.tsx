@@ -377,11 +377,12 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     const handBottom = g.handRows === 2 ? 18 : g.compact ? 60 : 88;
     const handTop = g.H - h - handBottom - (rows.length - 1) * (h + 6);
     const trayY = Math.max(8, handTop - flowerH - 12);
-    stage.addChild(new Graphics().roundRect(Math.max(6, (g.W - trayW) / 2), trayY - 4, trayW, flowerH + 8, 7)
+    const trayX = g.compact && g.W > g.H ? 12 : Math.max(6, (g.W - trayW) / 2);
+    stage.addChild(new Graphics().roundRect(trayX, trayY - 4, trayW, flowerH + 8, 7)
       .fill({ color: COLORS.shadow, alpha: 0.72 }).stroke({ width: 1.5, color: COLORS.gold, alpha: 0.75 }));
     p.flowers.forEach((flower, i) => {
       const sprite = tileSprite(tex, flower, flowerW);
-      sprite.x = Math.max(11, (g.W - trayW) / 2 + 5 + i * (flowerW + gap));
+      sprite.x = trayX + 5 + i * (flowerW + gap);
       sprite.y = trayY;
       stage.addChild(sprite);
     });

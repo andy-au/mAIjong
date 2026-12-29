@@ -90,6 +90,15 @@ export function seatCorner(rel: number, g: TableLayout): { x: number; y: number 
   const topHandY = g.cy - g.L / 2 + 8 + (g.compact ? 16 : 8);
   const topY = Math.max(panelH / 2 + 6, topHandY - panelH / 2 - (g.compact ? 6 : 8));
   const portrait = g.H > g.W * 1.25;
+  if (g.compact && g.W > g.H) {
+    const margin = panelW / 2 + 12;
+    return [
+      { x: margin, y: g.H - panelH / 2 - 10 },
+      { x: g.W - margin, y: g.H * 0.52 },
+      { x: g.W / 2, y: panelH / 2 + 12 },
+      { x: margin, y: g.H * 0.52 },
+    ][rel];
+  }
   if (portrait) {
     const portraitSideX = panelW / 2 + 21;
     return [
