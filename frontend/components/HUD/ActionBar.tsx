@@ -118,13 +118,12 @@ export function ActionBar() {
             </span>)}
           </span>
         </button>
-      )) : <GameButton variant="blue" size="sm" className="table-call-btn" disabled silent>{t("吃")}</GameButton>}
+      )) : null}
       {pon && (
         <GameButton variant="green" size="sm" aria-keyshortcuts="P" className="table-call-btn animate-pop-in" onClick={() => act(pon)}>
           {t("碰")}
         </GameButton>
       )}
-      {!pon && <GameButton disabled silent variant="green" size="sm" className="table-call-btn">{t("碰")}</GameButton>}
       {kongs.map((a) => (
         <GameButton key={a.tile} variant="green" size="sm" aria-keyshortcuts="K" aria-label={t("槓 {tile}", { tile: tileName(a.tile as number) })}
           className="table-call-btn animate-pop-in"
@@ -132,7 +131,6 @@ export function ActionBar() {
           {t("槓")}{kongs.length > 1 && <small>{tileName(a.tile as number)}</small>}
         </GameButton>
       ))}
-      {kongs.length === 0 && <GameButton disabled silent variant="green" size="sm" className="table-call-btn">{t("槓")}</GameButton>}
       {ting && (
         <GameButton variant="pink" size="lg" aria-keyshortcuts="T" className="animate-pop-in" onClick={() => act(ting)}>
           {t("MIGI（打出 {tile}）", { tile: tileName(selected as number) })}
@@ -154,7 +152,6 @@ export function ActionBar() {
           {discardPhase ? t("自摸") : t("胡")}
         </GameButton>
       )}
-      {!hu && <GameButton disabled silent variant="primary" size="sm" className="table-call-btn">{t("胡")}</GameButton>}
     </div>
   );
 }
