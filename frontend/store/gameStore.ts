@@ -70,6 +70,7 @@ interface GameState {
   deadline: number | null;
   waits: Waits;
   effects: TableEffect[];
+  singleTap: boolean;
   dealAnimation: { dice: [number, number, number]; breakSeat: number; breakStack: number; at: number } | null;
   dealStep: number;
   selected: number | null;
@@ -141,7 +142,7 @@ function eventLine(ev: Record<string, unknown>, names: string[]): string | null 
 }
 
 let effectSeq = 0;
-const STAMPED = new Set(["PON", "CHI", "KONG", "TING", "FLOWER", "FLOWER_ROB"]);
+const STAMPED = new Set(["DISCARD", "PON", "CHI", "KONG", "TING", "FLOWER", "FLOWER_ROB"]);
 
 /** Sounds for every event; stamps for calls (removed again after the animation). */
 function effectFor(ev: Record<string, unknown>, get: () => GameState,
@@ -152,6 +153,7 @@ function effectFor(ev: Record<string, unknown>, get: () => GameState,
   else if (kind === "DRAW" && seat === get().seat) sfx.draw();
   else if (kind === "TING") { sfx.discard(); sfx.ting(); }
   else if (kind === "PON" || kind === "CHI" || kind === "KONG") sfx.call();
+  else if (kind === "FLOWER" && !get().dealAnimation) sfx.flower();
   if (seat === null || seat === undefined || !STAMPED.has(kind)) return;
   const id = ++effectSeq;
   set({ effects: [...get().effects.slice(-4), { id, kind, seat, tile: (ev.tile as number | null) ?? null }] });
@@ -167,6 +169,7 @@ const initial = {
   deadline: null,
   waits: {},
   effects: [],
+  singleTap: false,
   dealAnimation: null,
   dealStep: 0,
   selected: null,
@@ -250,7 +253,7 @@ export const useGame = create<GameState>((set, get) => ({
         const room = get().room;
         useAccount.getState().resetHandRewards();
         set({
-          win: null, drawn: false, drawInfo: null, nextHandAt: null,
+          effects: [], win: null, drawn: false, drawInfo: null, nextHandAt: null,
           resultRequired: [], resultConfirmed: [], resultFinal: false,
           renewalOpen: false, hostSeat: null, log: [], gameEnd: null,
           dealAnimation: null, dealStep: 0,
@@ -259,6 +262,7 @@ export const useGame = create<GameState>((set, get) => ({
         break;
       }
       case "DEAL":
+        sfx.shuffle();
         set({ selected: null, dealStep: 0, dealAnimation: {
           dice: Array.isArray(p.dice) && p.dice.length === 3
             ? [Number(p.dice[0]), Number(p.dice[1]), Number(p.dice[2])] : [1, 1, 1],

@@ -100,11 +100,15 @@ function clack(freq: number, dur: number, gain: number, at = 0) {
 export const sfx = {
   tap: () => tone(660, 0.07, { type: "triangle", gain: 0.12 }),
   select: () => { clack(2400, 0.05, 0.35); tone(880, 0.06, { type: "triangle", gain: 0.06 }); },
-  draw: () => clack(1800, 0.06, 0.25),
+  shuffle: () => {
+    for (let i = 0; i < 24; i++) clack(800 + Math.random()*1650, .065, .17, i*.032);
+  },
+  flower: () => { clack(2100,.07,.35); clack(2700,.06,.3,.09); },
+  draw: () => { clack(950,.09,.23); clack(1850,.055,.32,.035); },
   discard: () => { clack(1300, 0.09, 0.9); clack(700, 0.12, 0.5, 0.01); },
   call: () => {
-    tone(392, 0.12, { type: "square", gain: 0.08 });
-    tone(587, 0.18, { type: "square", gain: 0.08, at: 0.08 });
+    clack(1750, .08, .55);
+    clack(1450, .075, .6, .105);
     clack(1100, 0.1, 0.8, 0.05);
   },
   ting: () => [523, 659, 784].forEach((f, i) => tone(f, 0.18, { type: "triangle", gain: 0.12, at: i * 0.07 })),

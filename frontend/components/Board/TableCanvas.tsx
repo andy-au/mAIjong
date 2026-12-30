@@ -97,6 +97,7 @@ function tileSprite(tex: Textures, id: number | null, w: number): Sprite {
 interface Memory {
   gameId: string | null;
   rivers: number[];
+  previous: GameView;
   handLen: number;
   generation: number;
 }
@@ -105,6 +106,7 @@ const memories = new WeakMap<Application, Memory>();
 /** Tween a sprite from an offset to its resting place; stops if the scene is redrawn. */
 function tweenIn(app: Application, mem: Memory, s: Sprite, from: { dx: number; dy: number; scale?: number },
   ms: number) {
+  if (reducedMotion()) return;
   const gen = mem.generation;
   const toX = s.x;
   const toY = s.y;
@@ -157,9 +159,18 @@ function outline(c: Container, s: Sprite, color: number, width = 2.5) {
 
 /** Draws melds left→right starting at x; returns the x after the last meld.
  * Concealed kongs show their two outer tiles face down (all four for opponents). */
+// Compare with the previous frame, so a resize never replays a claim.
+function enterTiles(app: Application, mem: Memory, p: PlayerView) {
+  const before = mem.previous.players[p.seat];
+  return (sprite: Sprite, index: number, group?: number) => {
+    const oldCount = group === undefined ? before.flowers.length : before.melds[group]?.tiles.length ?? 0;
+    if (index >= oldCount) tweenIn(app, mem, sprite, {dx: 0, dy: -5, scale: .72}, 190);
+  };
+}
+
 function drawMelds(c: Container, tex: Textures, melds: MeldView[], x: number, y: number, w: number,
-  highlight: number | null, size = 16): number {
-  for (const m of melds) {
+  highlight: number | null, size: number, enter: ReturnType<typeof enterTiles>): number {
+  for (const [group, m] of melds.entries()) {
     const tiles = m.type === "CHI" ? chiOrder(m.tiles, m.called, size) : m.tiles;
     tiles.forEach((t, i) => {
       const faceDown = t === null || (m.type === "AN_KONG" && (i === 0 || i === 3));
@@ -167,6 +178,7 @@ function drawMelds(c: Container, tex: Textures, melds: MeldView[], x: number, y:
       s.x = x;
       s.y = y;
       c.addChild(s);
+      enter(s, i, group);
       if (!faceDown && t === highlight) outline(c, s, COLORS.cyan);
       x += w;
     });
@@ -191,7 +203,7 @@ function render(app: Application, tex: Textures, sc: Scene) {
   let mem = memories.get(app);
   if (!mem || mem.gameId !== sc.view.game_id) {
     mem = { gameId: sc.view.game_id, rivers: sc.view.players.map((p) => p.discards.length),
-      handLen: 0, generation: 0 };
+      previous: sc.view, handLen: 0, generation: 0 };
     memories.set(app, mem);
   }
   mem.generation += 1;
@@ -201,6 +213,7 @@ function render(app: Application, tex: Textures, sc: Scene) {
 
   for (const p of sc.view.players) {
     const rel = relSeat(p.seat, me);
+    const enter = enterTiles(app, mem, p);
     const area = new Container();
     area.x = g.cx;
     area.y = g.cy;
@@ -217,12 +230,14 @@ function render(app: Application, tex: Textures, sc: Scene) {
         flower.x = center + dir * flower.height / 2;
         flower.y = g.cy + dir * (i - p.flowers.length / 2) * (size + 1);
         stage.addChild(flower);
+        enter(flower, i);
       });
     }
-    if (rel !== 0) drawOpponent(area, tex, p, g, rel, sc.selected, sc.dealVisible, sc.view.hand_size);
+    if (rel !== 0) drawOpponent(area, tex, p, g, rel, enter, sc.selected, sc.dealVisible, sc.view.hand_size);
   }
   mem.rivers = sc.view.players.map((p) => p.discards.length);
   drawMyHand(app, mem, stage, tex, sc.view.players[me], sc, g);
+  mem.previous = sc.view;
 }
 
 function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures, p: PlayerView,
@@ -240,6 +255,9 @@ function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures
     area.addChild(s);
     const newest = i === p.discards.length - 1;
     if (newest && lastIsMine) {
+      const glow = new Graphics().roundRect(s.x - 2, s.y - 2, w + 4, h + 4, 6)
+        .stroke({width: 6, color: COLORS.gold, alpha: .24});
+      area.addChild(glow);
       const frame = new Graphics().roundRect(s.x - 2, s.y - 2, w + 4, h + 4, 6)
         .stroke({ width: 3, color: COLORS.gold, alpha: 0.95 });
       area.addChild(frame);
@@ -248,12 +266,12 @@ function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures
       outline(area, s, COLORS.cyan);
     }
     // fly in from the player's hand
-    if (newest && isNew) tweenIn(app, mem, s, { dx: -s.x, dy: g.L * 0.42 - s.y, scale: 1.6 }, 230);
+    if (newest && isNew) tweenIn(app, mem, s, { dx: -s.x, dy: (side ? g.playW : g.L) * .46 - s.y, scale: 1.35 }, 260);
   });
 }
 
 function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLayout, rel: number,
-  highlight: number | null, dealVisible: number | null, size = 16) {
+  enter: ReturnType<typeof enterTiles>, highlight: number | null, dealVisible: number | null, size = 16) {
   const side = rel !== 2;
   const flowers = side && !g.portrait ? [] : p.flowers;
   const span = side ? g.L : g.topSpan;
@@ -263,7 +281,7 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
   const w = Math.min(side ? g.sideW : g.topW, span / Math.max(1, total));
   const y = (side ? g.playW / 2 : g.cy - g.topY) - w * TILE_H / TILE_W;
   let x = -total * w / 2;
-  x = drawMelds(area, tex, p.melds, x, y, w, highlight, size) + (p.melds.length ? w * 0.5 : 0);
+  x = drawMelds(area, tex, p.melds, x, y, w, highlight, size, enter) + (p.melds.length ? w * 0.5 : 0);
   const handTiles = (p.hand ?? Array(p.hand_count).fill(null))
     .slice(0, dealVisible === null ? undefined : dealVisible);
   for (const t of handTiles) {
@@ -273,17 +291,19 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
     area.addChild(s);
     x += w;
   }
-  for (const flower of flowers) {
+  for (const [index, flower] of flowers.entries()) {
     const sprite = tileSprite(tex, flower, w);
     sprite.x = x + .65 * w;
     sprite.y = y;
     area.addChild(sprite);
+    enter(sprite, index);
     x += w;
   }
 }
 
 function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textures, p: PlayerView,
   sc: Scene, g: TableLayout) {
+  const enter = enterTiles(app, mem, p);
   const hidden = p.hand === null;
   const hand = (p.hand ?? Array<number>(p.hand_count).fill(-1)).slice(0, sc.dealVisible === null ? undefined : sc.dealVisible);
   const meldCount = p.melds.reduce((n, m) => n + m.tiles.length, 0);
@@ -351,7 +371,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     stage.addChild(new Graphics().roundRect(x - 10, y + h - 6, rowW + 20, 16, 8)
       .fill({ color: COLORS.shadow, alpha: 0.35 }));
     if (last && p.melds.length) {
-      x = drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected, sc.view.hand_size) + w * 0.5;
+      x = drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected, sc.view.hand_size ?? 16, enter) + w * 0.5;
     }
     row.forEach((t, j) => place(t, offset + j));
     offset += row.length;
@@ -368,6 +388,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
       sprite.x = start + i * step;
       sprite.y = g.H - g.footer / 2 - sprite.height / 2;
       stage.addChild(sprite);
+      enter(sprite, i);
     });
   }
 }
@@ -394,6 +415,7 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
   const dealStep = useGame((s) => s.dealStep);
 
   useEffect(() => {
+    try { useGame.setState({singleTap: localStorage.getItem("quelong.singleTap") === "true"}); } catch {}
     let disposed = false;
     let disconnect: (() => void) | undefined;
     const app = new Application();
@@ -464,12 +486,13 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
         : null,
       onTile: (tile) => {
         const cur = useGame.getState();
-        if (cur.selected === tile) {
+        if (cur.selected === tile || cur.singleTap) {
           const ting = cur.legal.find((a) => a.action_type === "TING" && a.tile === tile);
           const plain = cur.legal.find((a) => a.action_type === "DISCARD" && a.tile === tile);
           // a second tap discards; declaring ready is an explicit button
           if (plain) cur.act(plain);
-          else if (ting) cur.act(ting);
+          else if (ting && cur.selected === tile) cur.act(ting);
+          else cur.select(tile);
         } else {
           cur.select(tile);
         }

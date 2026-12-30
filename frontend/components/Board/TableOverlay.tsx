@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { TileImage } from "@/components/Hand/TileImage";
 import { TABLE_CLOTHS } from "@/lib/cosmetics";
 import { splitLevel, useT } from "@/lib/i18n";
 import type { GameView } from "@/lib/protocol";
@@ -206,6 +207,15 @@ function Compass({ g, view, roundNumber, clocks }: {
     }
     lastTick.current = left;
   }, [left, clock?.mine, canChi]);
+  const latest = useGame(s => s.effects.at(-1));
+  const flash = latest && (latest.kind === "DISCARD" || latest.kind === "TING")
+    && latest.tile != null && view.last_discard?.[0] === latest.seat && view.last_discard[1] === latest.tile;
+  const preview = (width: number) => flash && latest ? (
+    <div key={latest.id} className="flex items-center gap-1 text-xs font-bold text-gold" role="status">
+      {windName(view.players[latest.seat].seat_wind)}
+      <TileImage id={latest.tile} width={width} className="rounded-sm shadow-[0_0_8px_#ffca48aa]" />
+    </div>
+  ) : null;
   const dice = view.dice ?? [2, 4, 6];
   if (size < 106 && g.middle >= 148) {
     const wind = (rel: number) => {
@@ -222,9 +232,9 @@ function Compass({ g, view, roundNumber, clocks }: {
         style={{width: Math.min(196, g.middle - 6), height: Math.max(58, size), transform: `scale(${Math.min(1, size / 58)})`}}>
         <span>{windName(view.round_wind)}{roundNumber}局</span>{wind(2)}
         <span className="text-gold">{left !== null && `${left}秒`}</span>
-        {wind(3)}<div className="flex gap-1" aria-label={`骰子 ${dice.join("、")}`}>
+        {wind(3)}{preview(19) ?? <div className="flex gap-1" aria-label={`骰子 ${dice.join("、")}`}>
           {dice.map((face, i) => <MiniDie key={i} value={face} />)}
-        </div>{wind(1)}
+        </div>}{wind(1)}
         <span />{wind(0)}<span>餘 {view.wall_remaining ?? view.drawable}</span>
       </div>
     </Abs>;
@@ -265,9 +275,9 @@ function Compass({ g, view, roundNumber, clocks }: {
           <span className="rounded border border-[#d4af37]/40 bg-[#133b2e]/90 px-1.5 py-[2px] text-[10px] leading-none font-extrabold tracking-wider text-[#fde68a]">
             {windName(view.round_wind)}{roundNumber}局
           </span>
-          <div className="my-[1px] flex items-center gap-1" aria-label={`骰子 ${dice.join("、")}`}>
+          {preview(34) ?? <div className="my-[1px] flex items-center gap-1" aria-label={`骰子 ${dice.join("、")}`}>
             {dice.map((face, i) => <MiniDie key={i} value={face} />)}
-          </div>
+          </div>}
           <span className={`text-[10px] leading-none font-bold tracking-tight ${
             (view.wall_remaining ?? 0) <= 16 ? "animate-pulse text-[#ff6b6b]" : "text-emerald-100/90"}`}>
             餘<strong className="mx-[1px] font-black text-[#00e5ff]">{view.wall_remaining ?? 0}</strong>張

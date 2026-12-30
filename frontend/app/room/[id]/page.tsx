@@ -245,6 +245,15 @@ export default function RoomPage() {
                     if (e.target.checked) announce("DISCARD",0); else stopCalls();
                   }}/>
               </label>
+              <label className="flex items-center justify-between px-1 py-2 text-sm">單擊出牌
+                <input type="checkbox" className="size-5 accent-amber-400"
+                  defaultChecked={useGame.getState().singleTap}
+                  onChange={e => {
+                    const singleTap = e.target.checked;
+                    useGame.setState({singleTap, selected:null});
+                    try { localStorage.setItem("quelong.singleTap",String(singleTap)); } catch {}
+                  }} />
+              </label>
               {screenControls}
               <Link href="/" aria-label={t("回大廳")} className="table-top-button w-full justify-start px-3">回大廳</Link>
               <div className="flex items-center justify-between px-1 text-sm text-ivory"><span>語言</span><LocaleToggle /></div>
