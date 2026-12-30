@@ -203,6 +203,11 @@ def export_scores(code: str, db: SessionDep) -> Response:
     )
 
 
+def _seat_token(room: Room, seat: int, user_id: str | None, name: str) -> str:
+    # WebSocket connections resolve the original ticket index through seat_alias.
+    return create_ws_token(room.id, room.seat_alias.index(seat), user_id, name)
+
+
 def _join(room: Room, user: User | None, body: JoinIn) -> JoinOut:
     name = _display_name(user, body.name)
     try:
@@ -216,33 +221,40 @@ def _join(room: Room, user: User | None, body: JoinIn) -> JoinOut:
             request = room.pending_join(request_id)
             if request is not None and request.get("seat") is not None:
                 assigned = int(request["seat"])
-                token = create_ws_token(room.id, assigned, request.get("user_id"), name)
+                token = _seat_token(room, assigned, request.get("user_id"), name)
                 return JoinOut(seat=assigned, ws_token=token, room=room.public(),
                                request_id=request_id)
             return JoinOut(room=room.public(), pending=True, request_id=request_id)
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
-    token = create_ws_token(room.id, seat, user.id if user else None, name)
+    token = _seat_token(room, seat, user.id if user else None, name)
     return JoinOut(seat=seat, ws_token=token, room=room.public())
 
 
 @router.post("/{room_id}/join", response_model=JoinOut)
-def join_room(room_id: str, body: JoinIn, user: OptionalUserDep,
+async def join_room(room_id: str, body: JoinIn, user: OptionalUserDep,
               manager: ManagerDep) -> JoinOut:
-    return _join(_room_or_404(manager, room_id), user, body)
+    room = _room_or_404(manager, room_id)
+    async with room.lock:
+        result = _join(room, user, body)
+        if result.request_id and not result.pending:
+            await room._broadcast("ROOM_STATE", room.public())
+            await room._broadcast("RESULT_CONFIRMATIONS", room._result_wait())
+        return result
 
 
 @router.get("/{room_id}/join-status/{request_id}", response_model=JoinOut)
-def join_status(room_id: str, request_id: str, user: OptionalUserDep,
+async def join_status(room_id: str, request_id: str, user: OptionalUserDep,
                 manager: ManagerDep) -> JoinOut:
     room = _room_or_404(manager, room_id)
-    request = room.pending_join(request_id)
-    if request is None or (user is not None and request.get("user_id") not in (None, user.id)):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "join request not found")
-    seat = request.get("seat")
-    if seat is None:
-        return JoinOut(room=room.public(), pending=True, request_id=request_id)
-    token = create_ws_token(room.id, int(seat), request.get("user_id"), request["name"])
-    return JoinOut(seat=int(seat), ws_token=token, room=room.public(), request_id=request_id)
+    async with room.lock:
+        request = room.pending_join(request_id)
+        if request is None or (user is not None and request.get("user_id") not in (None, user.id)):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "join request not found")
+        seat = request.get("seat")
+        if seat is None:
+            return JoinOut(room=room.public(), pending=True, request_id=request_id)
+        token = _seat_token(room, int(seat), request.get("user_id"), request["name"])
+        return JoinOut(seat=int(seat), ws_token=token, room=room.public(), request_id=request_id)
 
 
 @router.post("/{room_id}/start")

@@ -10,7 +10,7 @@ import { QueLongLogo } from "@/components/Game/QueLongLogo";
 import { Panel } from "@/components/Game/Panel";
 import { ProgressBar } from "@/components/Game/ProgressBar";
 import { TileImage } from "@/components/Hand/TileImage";
-import { ApiError, profileApi, rooms, saveTicket } from "@/lib/api";
+import { ApiError, profileApi, rooms, saveTicket, pendingTicket, loadTicket } from "@/lib/api";
 import { hkPointsForFaan } from "@/lib/hkScoring";
 import { translate, useT } from "@/lib/i18n";
 import { sfx } from "@/lib/sfx";
@@ -119,8 +119,10 @@ export default function Lobby() {
   const joinByCode = () =>
     run("code", async () => {
       const room = await rooms.get(code.trim().toUpperCase());
-      const j = await rooms.join(room.room_id, joinName.trim() || undefined);
-      saveTicket(room.room_id, j);
+      if (!loadTicket(room.room_id) && !pendingTicket(room.room_id)) {
+        const j = await rooms.join(room.room_id, joinName.trim() || undefined);
+        saveTicket(room.room_id, j);
+      }
       router.push(`/room/${room.room_id}`);
     });
 

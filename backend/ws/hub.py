@@ -219,23 +219,39 @@ class Room:
         self._persist()
         return idx
 
+    def _prune_waiters(self) -> None:
+        # Waiting clients poll every two seconds. Drop abandoned requests before
+        # reserving any AI seats, allowing for brief network interruptions.
+        cutoff = time.monotonic() - 30
+        self.pending_joins = [r for r in self.pending_joins
+                              if r["seat"] is not None or r["seen"] >= cutoff]
+
     def queue_join(self, user_id: str | None, name: str) -> str:
         if self.status not in ("IN_GAME", "ROUND_END"):
             raise ValueError("game already finished")
+        self._prune_waiters()
         for request in self.pending_joins:
             if user_id is not None and request.get("user_id") == user_id:
                 return str(request["id"])
+        waiting = sum(r["seat"] is None for r in self.pending_joins)
+        if self.kind != "PRIVATE" or waiting >= sum(1 for st in self.seats if st and st.is_bot):
+            raise ValueError("no bot available")
         request_id = secrets.token_urlsafe(18)
         self.pending_joins.append({"id": request_id, "user_id": user_id, "name": name,
-                                   "seat": None})
+                                   "seat": None, "seen": time.monotonic()})
         if self.status == "ROUND_END":
             self.admit_pending()
         return request_id
 
     def pending_join(self, request_id: str) -> dict[str, Any] | None:
-        return next((r for r in self.pending_joins if r["id"] == request_id), None)
+        for request in self.pending_joins:
+            if request["id"] == request_id:
+                request["seen"] = time.monotonic()
+                return request
+        return None
 
     def admit_pending(self) -> bool:
+        self._prune_waiters()
         changed = False
         for request in self.pending_joins:
             if request["seat"] is not None:
@@ -249,10 +265,16 @@ class Room:
                 closer = getattr(old.agent, "close", None)
                 if callable(closer):
                     closer()
-            self.seats[bot_seat] = Seat(bot_seat, user_id=request["user_id"],
-                                        name=request["name"])
+            newcomer = Seat(bot_seat, user_id=request["user_id"], name=request["name"])
+            self.seats[bot_seat] = newcomer
             self.config.bot_levels[bot_seat] = None
+            self.result_confirmed.discard(bot_seat)
             request["seat"] = bot_seat
+            # A browser closed between admission and its next poll must not
+            # leave the table waiting forever for an unconnected human.
+            since = time.time()
+            newcomer.disconnected_at = since
+            self._spawn(self._takeover_after_grace(bot_seat, since))
             changed = True
         if changed:
             self._persist()
@@ -305,8 +327,10 @@ class Room:
                 if not st.sockets:  # the seat just came online: show it to everyone already here
                     await self._broadcast("ROOM_STATE", self.public())
                 st.sockets.append(ws)
+                first_join = any(r["seat"] == seat for r in self.pending_joins)
+                self.pending_joins = [r for r in self.pending_joins if r["seat"] != seat]
                 since = st.disconnected_at
-                reconnect = since is not None
+                reconnect = since is not None and not first_join
                 window = get_settings().reconnect_window_sec
                 if since is not None and st.taken_over and time.time() - since <= window:
                     st.taken_over = False
@@ -894,6 +918,9 @@ class Room:
         order = list(range(4))
         self.rng.shuffle(order)
         old_to_new = {old: new for new, old in enumerate(order)}
+        for request in self.pending_joins:
+            if request["seat"] is not None:
+                request["seat"] = old_to_new[request["seat"]]
         self.seats = [self.seats[old] for old in order]
         for new, st in enumerate(self.seats):
             if st is not None:

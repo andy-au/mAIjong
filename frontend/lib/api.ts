@@ -37,6 +37,8 @@ const SERVER_ERRORS: Record<string, string> = {
   "game already started": "牌局已經開始，無法加入。",
   "already started": "牌局已經開始了。",
   "seat taken": "這個座位已經有人了。",
+  "game already finished": "這桌已經結束。",
+  "no bot available": "這桌沒有可接替的 AI 座位。",
   "room full": "這桌已經坐滿了。",
   "room not found": "找不到這個房間。",
   "only the host can start": "只有開桌的人可以開始。",
@@ -140,16 +142,33 @@ export const rooms = {
 /** Seat tickets are kept per room so a refresh reconnects to the same seat. */
 export function saveTicket(roomId: string, j: JoinResult) {
   try {
+    if (j.pending && j.request_id) {
+      localStorage.setItem(`maijong.pending.${roomId}`, j.request_id);
+      return;
+    }
+    if (j.seat === null || !j.ws_token) return;
+    localStorage.removeItem(`maijong.pending.${roomId}`);
     localStorage.setItem(`maijong.ticket.${roomId}`, JSON.stringify({ seat: j.seat, token: j.ws_token }));
   } catch {
     /* ignore */
   }
 }
 
+export function pendingTicket(roomId: string, clear = false): string | null {
+  try {
+    const key = `maijong.pending.${roomId}`;
+    if (clear) localStorage.removeItem(key);
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function loadTicket(roomId: string): { seat: number; token: string } | null {
   try {
     const raw = localStorage.getItem(`maijong.ticket.${roomId}`);
-    return raw ? JSON.parse(raw) : null;
+    const ticket = raw ? JSON.parse(raw) : null;
+    return Number.isInteger(ticket?.seat) && ticket.token ? ticket : null;
   } catch {
     return null;
   }

@@ -22,7 +22,7 @@ import { DealAnimation } from "@/components/Board/DealAnimation";
 import { SoundToggle } from "@/components/Game/SoundToggle";
 import { GameButton } from "@/components/Game/GameButton";
 import { WaitingRoom } from "@/components/HUD/WaitingRoom";
-import { ApiError, loadTicket, rooms, saveTicket } from "@/lib/api";
+import { ApiError, loadTicket, pendingTicket, rooms, saveTicket } from "@/lib/api";
 import { MissingState } from "@/components/Game/MissingState";
 import type { RoomInfo } from "@/lib/protocol";
 import { LocaleToggle } from "@/components/I18n/LocaleToggle";
@@ -46,7 +46,7 @@ export default function RoomPage() {
   const { id } = useParams<{ id: string }>();
   const [ticket, setTicket] = useState<{ seat: number; token: string } | null | undefined>(undefined);
   const [name, setName] = useState("");
-  const [pendingJoin, setPendingJoin] = useState<{ requestId: string; name: string } | null>(null);
+  const [pendingJoin, setPendingJoin] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [showRules, setShowRules] = useState(false);
   const [showChat, setShowChat] = useState(false);
@@ -72,7 +72,9 @@ export default function RoomPage() {
   useTableKeys();
 
   useEffect(() => {
-    setTicket(loadTicket(id));
+    const saved = loadTicket(id);
+    setPendingJoin(saved ? null : pendingTicket(id));
+    setTicket(saved);
   }, [id]);
 
   useEffect(() => {
@@ -93,13 +95,19 @@ export default function RoomPage() {
     let stopped = false;
     const check = async () => {
       try {
-        const j = await rooms.joinStatus(id, pendingJoin.requestId);
+        const j = await rooms.joinStatus(id, pendingJoin);
         if (!stopped && !j.pending && j.seat !== null && j.ws_token) {
           saveTicket(id, j);
           setPendingJoin(null);
           setTicket({ seat: j.seat, token: j.ws_token });
         }
-      } catch { /* keep waiting for the next result screen */ }
+      } catch (err) {
+        if (!stopped && err instanceof ApiError && [403, 404, 409].includes(err.status)) {
+          pendingTicket(id, true);
+          setPendingJoin(null);
+          setJoinError("候位已失效，請重新入座。");
+        }
+      }
     };
     void check();
     const timer = window.setInterval(() => void check(), 2000);
@@ -136,7 +144,8 @@ export default function RoomPage() {
             try {
               const j = await rooms.join(id, name || undefined);
               if (j.pending && j.request_id) {
-                setPendingJoin({ requestId: j.request_id, name });
+                saveTicket(id, j);
+                setPendingJoin(j.request_id);
               } else if (j.seat !== null && j.ws_token) {
                 saveTicket(id, j);
                 setTicket({ seat: j.seat, token: j.ws_token });
