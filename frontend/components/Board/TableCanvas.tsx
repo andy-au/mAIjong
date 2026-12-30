@@ -30,7 +30,7 @@ function buildTextures(font: string) {
       const key = (id ?? 42) + (depth ? this.rel * 43 : 0);
       let texture = cache.get(key);
       if (!texture) {
-        const face = tileCanvas(id, font, 3, back);
+        const face = tileCanvas(id, font, 3, depth ? "jade" : back);
         texture = Texture.from(depth ? raisedTile(id === null ? null : face, back, this.rel) : face);
         cache.set(key, texture);
       }

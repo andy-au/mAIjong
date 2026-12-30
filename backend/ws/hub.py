@@ -109,6 +109,7 @@ class Seat:
     extension_used: bool = False
     hints_used: int = 0
     last_hint_at: float = 0.0
+    title: str = ""
     player_tag: str = field(default_factory=lambda: secrets.token_hex(6))
 
     @property
@@ -121,7 +122,7 @@ class Seat:
 
     def public(self) -> dict[str, Any]:
         return {
-            "seat": self.index, "name": self.name, "is_bot": self.is_bot,
+            "seat": self.index, "name": self.name, "title": self.title, "is_bot": self.is_bot,
             "bot_level": self.bot_level, "connected": bool(self.sockets) or self.is_bot,
             "taken_over": self.taken_over, "user_id": self.user_id, "agent_id": self.agent_id,
         }
@@ -577,6 +578,15 @@ class Room:
             seat = self.seat_alias[ticket]
             current = self.seats[seat]
             if self.disbanded or (source and (not current or source not in current.sockets)):
+                return
+            if kind == "SET_TITLE" and self.kind == "PRIVATE" and current and not current.is_bot:
+                raw = payload.get("title")
+                if isinstance(raw, str):
+                    title = clean_text(raw, limit=6)
+                    if title != current.title:
+                        current.title = title
+                        self._persist()
+                        await self._broadcast("ROOM_STATE", self.public())
                 return
             if (kind == "AUTOPLAY" and self.kind == "PRIVATE" and current
                     and not current.is_bot and self.status == "IN_GAME" and not self.paused):
@@ -1158,7 +1168,7 @@ class Room:
                            else self.ended_view),
             "status": self.status, "config": asdict(self.config),
             "seats": [None if s is None else {
-                "index": s.index, "user_id": s.user_id, "name": s.name, "tag": s.player_tag,
+                "index": s.index, "user_id": s.user_id, "name": s.name, "tag": s.player_tag, "title": s.title,
                 "bot_level": s.bot_level, "extension_used": s.extension_used,
                 "hints_used": s.hints_used,
             } for s in self.seats],
@@ -1216,6 +1226,7 @@ class Room:
                 continue  # bots were recreated from config.bot_levels
             self.seats[raw["index"]] = Seat(
                 raw["index"], user_id=raw["user_id"], name=raw["name"],
+                title=raw.get("title", ""),
                 player_tag=raw.get("tag") or secrets.token_hex(6),
                 extension_used=raw["extension_used"], hints_used=raw["hints_used"],
                 disconnected_at=now if self.status in ("IN_GAME", "ROUND_END") else None)

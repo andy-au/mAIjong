@@ -191,3 +191,17 @@ def test_voluntary_autoplay_cancels_queued_bot_when_reclaimed():
         await room.close()
 
     asyncio.run(run())
+
+
+def test_title_updates_only_own_seat_and_survives_snapshot() -> None:
+    async def run() -> None:
+        room, first, second = waiting_room()
+        change = {"type": "SET_TITLE", "payload": {"seat": 1, "title": "一二三四五六七"}}
+        await room.handle(0, change, first)
+        assert second.messages[-1]["payload"]["seats"][0]["title"] == "一二三四五六"
+        assert room.snapshot()["seats"][1]["title"] == ""
+        assert room.snapshot()["seats"][0]["title"] == "一二三四五六"
+        await room.handle(0, {"type": "SET_TITLE", "payload": {"title": ""}}, first)
+        assert room.public()["seats"][0]["title"] == ""
+
+    asyncio.run(run())

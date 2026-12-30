@@ -80,6 +80,7 @@ export interface GameView {
 }
 
 export interface SeatInfo {
+  title?: string;
   seat: number;
   name: string;
   is_bot: boolean;

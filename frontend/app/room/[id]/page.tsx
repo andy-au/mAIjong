@@ -22,6 +22,7 @@ import { ScoreHistory } from "@/components/HUD/ScoreHistory";
 import { RoomRules } from "@/components/HUD/RoomRules";
 import { SidePanel } from "@/components/HUD/SidePanel";
 import { HandList, TableAnnouncer, useTableKeys } from "@/components/HUD/TableAccess";
+import { TableStyleButton } from "@/components/Board/TableStyleButton";
 import { TableFelt, TableHud, useTableLayout } from "@/components/Board/TableOverlay";
 import { DealAnimation } from "@/components/Board/DealAnimation";
 import { SoundToggle } from "@/components/Game/SoundToggle";
@@ -242,6 +243,7 @@ export default function RoomPage() {
             {showMenu && <div id="table-controls-menu" aria-label="牌桌選單"
               className="absolute top-12 right-0 flex w-36 max-h-[calc(100dvh-5rem)] flex-col gap-1.5 overflow-y-auto rounded-xl border border-[#d4af37]/60 bg-[#10251e]/95 p-2 shadow-2xl">
               <div className="flex items-center justify-between px-1 text-sm text-ivory"><span>音效</span><SoundToggle className="table-top-button" /></div>
+              <TableStyleButton onClose={() => setShowMenu(false)} />
               <button onClick={() => { setShowRules(true); setShowMenu(false); }} className="table-top-button w-full justify-start px-3">規則</button>
               <button onClick={() => { setShowChat((open) => !open); setShowMenu(false); }} className="table-top-button w-full justify-start px-3">紀錄／聊天</button>
               <button onClick={() => { setShowScores(true); setShowMenu(false); }} className="table-top-button w-full justify-start px-3">{t("分數明細")}</button>

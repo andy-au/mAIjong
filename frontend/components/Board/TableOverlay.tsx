@@ -144,6 +144,18 @@ export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
 }) {
   const t = useT();
   const effects = useGame((s) => s.effects);
+  const title = useTableStyle(s => s.title);
+  const sender = useGame(s => s.sender);
+  const room = useGame(s => s.room);
+  const seat = useGame(s => s.seat);
+  const person = seat === null ? undefined : room?.seats[seat];
+  const personal = person && !person.is_bot ? (person.title ?? "") : null;
+  const privateRoom = room?.type === "PRIVATE";
+  useEffect(() => {
+    if (!sender || !privateRoom || personal === null || personal === title.trim()) return;
+    const timer = setTimeout(() => sender({type:"SET_TITLE", payload:{title:title.trim()}}), 450);
+    return () => clearTimeout(timer);
+  }, [sender, privateRoom, personal, title]);
   const clocks = useTurnClock(view, timeLimit);
   const me = view.you ?? 0;
   return (
@@ -153,6 +165,7 @@ export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
         const pos = seatCorner(rel, g);
         const acting = view.acting.includes(p.seat) && view.phase !== "ENDED";
         const clock = acting ? clocks[p.seat] : undefined;
+        const badge = view.you === p.seat ? title : room?.seats[p.seat]?.title;
         const name = names[p.seat] ?? `#${p.seat + 1}`;
         return (
           <Abs key={p.seat} x={pos.x} y={pos.y}>
@@ -173,6 +186,7 @@ export function TableHud({ g, view, names, roundNumber = 1, timeLimit = null,
                   </span>
                   {view.dealer === p.seat && <span className="rounded bg-zhong px-0.5 text-[9px] font-black">{t("莊")}</span>}
                   {view.break_seat === p.seat && <span className="rounded bg-gold px-0.5 text-[9px] font-black text-ink">開牌</span>}
+                  {badge && <span className="min-w-0 truncate text-[9px] text-[#f5cb78]" title={badge}>{badge}</span>}
                   {p.declared_ting && <span className="rounded bg-pink px-0.5 text-[9px] font-black">{t("MIGI")}</span>}
                 </div>
               </div>
@@ -292,8 +306,8 @@ function Compass({ g, view, roundNumber, clocks }: {
             {dice.map((face, i) => <MiniDie key={i} value={face} />)}
           </div>}
           <span className={`text-[10px] leading-none font-bold tracking-tight ${
-            (view.wall_remaining ?? 0) <= 16 ? "animate-pulse text-[#ff6b6b]" : "text-emerald-100/90"}`}>
-            餘<strong className="mx-[1px] font-black text-[#00e5ff]">{view.wall_remaining ?? 0}</strong>張
+            (view.wall_remaining ?? view.drawable) <= 16 ? "animate-pulse text-[#ff6b6b]" : "text-emerald-100/90"}`}>
+            餘<strong className="mx-[1px] font-black text-[#00e5ff]">{view.wall_remaining ?? view.drawable}</strong>張
           </span>
         </div>
         {left !== null && clock && <span className={`absolute top-0 right-0 z-30 rounded-full border-2 border-[#e9b925] bg-[#101b2b] px-1 text-xs font-black shadow-[0_3px_8px_#0009] ${left <= 5 ? "text-zhong" : "text-[#ffd04c]"}`}

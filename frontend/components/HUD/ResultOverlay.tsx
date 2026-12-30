@@ -11,6 +11,7 @@ import { CoinIcon } from "@/components/Game/CoinCounter";
 import { GameButton } from "@/components/Game/GameButton";
 import { ProgressBar } from "@/components/Game/ProgressBar";
 import { TileImage } from "@/components/Hand/TileImage";
+import { useTableStyle } from "@/lib/tableStyle";
 import { WIN_EFFECTS } from "@/lib/cosmetics";
 import { splitLevel, useT } from "@/lib/i18n";
 import { sfx } from "@/lib/sfx";
@@ -270,7 +271,8 @@ export function ResultOverlay({ names }: { names: string[] }) {
   const rematch = useGame((s) => s.rematch);
   const renewalOpen = useGame((s) => s.renewalOpen);
   const hostSeat = useGame((s) => s.hostSeat);
-  const effect = useAccount((s) => s.profile?.equipped.win_effect) ?? "gold";
+  const localEffect = useTableStyle(s => s.effect);
+  const equippedEffect = useAccount((s) => s.profile?.equipped.win_effect) ?? "gold";
   const t = useT();
   const [stage, setStage] = useState(0);
   const [shownTai, setShownTai] = useState(0);
@@ -462,7 +464,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
           </div>
         )}
       </div>
-      {win && <Burst effect={effect} big={big} />}
+      {win && <Burst effect={localEffect ?? equippedEffect} big={big} />}
     </div>
   );
 }
