@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PlayerBar } from "@/components/Account/PlayerBar";
 import { CoinIcon } from "@/components/Game/CoinCounter";
 import { GameButton } from "@/components/Game/GameButton";
@@ -116,6 +116,22 @@ export default function Lobby() {
       router.push(`/room/${r.room_id}`);
     });
 
+  const [resume, setResume] = useState<{ id: string; code: string }[]>([]);
+  useEffect(() => {
+    let live = true;
+    try {
+      for (const key of Object.keys(localStorage).filter(k => k.startsWith("maijong.ticket.")).reverse().slice(0, 12)) {
+        const id = key.slice("maijong.ticket.".length);
+        if (!loadTicket(id)) continue;
+        void rooms.get(id).then(r => {
+          if (live && r.type === "PRIVATE" && r.status !== "GAME_END")
+            setResume(prev => [...prev, { id, code: r.code }]);
+        }).catch(() => undefined);
+      }
+    } catch { /* storage disabled */ }
+    return () => { live = false; };
+  }, []);
+
   const joinByCode = () =>
     run("code", async () => {
       const room = await rooms.get(code.trim().toUpperCase());
@@ -132,6 +148,10 @@ export default function Lobby() {
         <Link href="/" aria-label="雀龍 Powered by 麥醬"><QueLongLogo size="nav" /></Link>
         <PlayerBar />
       </header>
+      {resume.map(r => <Link key={r.id} href={`/room/${r.id}`}
+        className="mt-3 flex items-center justify-between rounded-xl border border-gold/50 bg-felt-deep px-5 py-3 font-bold text-gold">
+        返回未完成牌局 <span className="tracking-widest">{r.code} →</span>
+      </Link>)}
 
       <section className="relative mt-8 grid items-center gap-8 lg:grid-cols-[1.2fr_1fr]">
         <div className="min-w-0 animate-rise">

@@ -29,7 +29,7 @@ from backend.config import get_settings
 from backend.hints.llm_provider import describe_discard, get_provider
 from backend.metrics import METRICS
 from backend.security_middleware import clean_text
-from backend.ws.store import NullStore, RoomStore
+from backend.ws.store import DatabaseStore, NullStore, RoomStore
 from backend.ws.view import (
     discard_waits,
     draw_summary,
@@ -174,6 +174,7 @@ class Room:
         self.bao_decls: list[tuple[int, int]] = []
         # New players may queue while a hand is in progress.  They are admitted
         # at the next result screen by replacing an actual bot seat.
+        self.ended_view: dict[str, Any] | None = None
         self.pending_joins: list[dict[str, Any]] = []
         self._dirty = False
         self._writer_task: asyncio.Task[None] | None = None
@@ -438,6 +439,7 @@ class Room:
         self.result_deadline = None
         self.renewal_open = False
         self.round_result = None
+        self.ended_view = None
         if self.scenario is not None and self.match.hands_played == 0:
             from ai.explainability.analysis import _replay_to
 
@@ -1000,6 +1002,8 @@ class Room:
             "host_seat": self.host_seat, "renewal_open": self.renewal_open,
             "score_history": self.score_history,
             "seat_alias": self.seat_alias,
+            "ended_view": (masked_state(self.game, None) if self.game and self.status == "ROUND_END"
+                           else self.ended_view),
             "status": self.status, "config": asdict(self.config),
             "seats": [None if s is None else {
                 "index": s.index, "user_id": s.user_id, "name": s.name,
@@ -1018,7 +1022,8 @@ class Room:
 
     def _persist(self) -> None:
         """Mark the room dirty; one writer task saves the newest snapshot (no reordering)."""
-        if not self._shared:
+        if not self._shared and not (isinstance(self.store, DatabaseStore)
+                                     and self.kind == "PRIVATE" and self.scenario is None):
             return
         self._dirty = True
         if self._writer_task is None or self._writer_task.done():
@@ -1044,6 +1049,7 @@ class Room:
         from engine.score import ScoringRules as Rules
 
         self.status = snap["status"]
+        self.ended_view = snap.get("ended_view")
         self.host_seat = snap.get("host_seat")
         self.renewal_open = bool(snap.get("renewal_open", False))
         self.score_history = list(snap.get("score_history") or [])
@@ -1115,6 +1121,8 @@ class Room:
                 await self._send(t, "STATE_UPDATE", masked_state(self.game, seat))
                 if seat is not None and seat in acting_players(self.game):
                     await self._send(t, "ACTION_REQUEST", self._request(seat))
+            elif self.ended_view is not None:
+                await self._send(t, "STATE_UPDATE", {**self.ended_view, "you": seat})
             if self.status == "ROUND_END" and self.round_result is not None:
                 await self._send(t, *self.round_result)
                 if self.match is not None and self.match.finished:
@@ -1132,6 +1140,8 @@ class Room:
     async def close(self) -> None:
         for t in list(self.tasks):
             t.cancel()
+        if self._writer_task is not None:
+            await self._writer_task
         self._close_agents()
 
 

@@ -1,6 +1,6 @@
 """Room state in Redis (SPEC P2-3): snapshots for crash recovery and pub/sub fan-out.
 
-Without REDIS_URL a NullStore keeps the original single-process, in-memory behaviour.
+Single-process servers without Redis save private tables in the application database.
 
 Keys (prefix `maijong:`):
   room:{id}        JSON snapshot: config, seats, match, hand seed and the hand's actions
@@ -15,6 +15,8 @@ owner's messages through the channel.
 
 from __future__ import annotations
 
+import asyncio
+import time
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -71,6 +73,42 @@ class NullStore:
 
     async def close(self) -> None:
         return None
+
+
+class DatabaseStore(NullStore):
+    """Single-instance recovery without Redis. No cross-server pub/sub."""
+
+    async def save(self, room_id: str, snapshot: dict[str, Any]) -> None:
+        from backend.db import session_factory
+        from backend.models import LiveTable
+
+        if snapshot["kind"] != "PRIVATE":
+            return
+
+        def write() -> None:
+            with session_factory().begin() as db:
+                db.merge(LiveTable(id=room_id, expires=time.time() + SNAPSHOT_TTL,
+                                   snapshot=snapshot))
+        await asyncio.to_thread(write)
+
+    async def delete(self, room_id: str) -> None:
+        from backend.db import session_factory
+        from backend.models import LiveTable
+
+        def remove() -> None:
+            with session_factory().begin() as db:
+                db.query(LiveTable).filter_by(id=room_id).delete()
+        await asyncio.to_thread(remove)
+
+    async def load_owned(self) -> list[dict[str, Any]]:
+        from backend.db import session_factory
+        from backend.models import LiveTable
+
+        def read() -> list[dict[str, Any]]:
+            with session_factory().begin() as db:
+                db.query(LiveTable).filter(LiveTable.expires <= time.time()).delete()
+                return [row.snapshot for row in db.query(LiveTable)]
+        return await asyncio.to_thread(read)
 
 
 class RedisStore:
@@ -153,7 +191,7 @@ def store_from_settings() -> RoomStore:
 
     url = get_settings().redis_url
     if not url:
-        return NullStore()
+        return DatabaseStore()
     instance = os.environ.get("INSTANCE_ID", "default")
     log.info("room state in Redis (instance %s)", instance)
     return RedisStore.from_url(url, instance)

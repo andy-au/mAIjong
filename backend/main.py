@@ -136,7 +136,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                                   progress_hook=_progress)
     restored = await app.state.rooms.restore()
     if restored:
-        logging.getLogger("maijong").info("restored %d rooms from Redis", restored)
+        logging.getLogger("maijong").info("restored %d rooms from storage", restored)
     interval = float(os.environ.get("ARENA_INTERVAL", "0"))
     in_process = interval > 0 and not os.environ.get("CELERY_BROKER_URL")
     arena = asyncio.create_task(_arena_loop(interval)) if in_process else None

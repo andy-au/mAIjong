@@ -63,6 +63,13 @@ class Room(Base):
     created_at: Mapped[datetime] = mapped_column(default=now)
 
 
+class LiveTable(Base):
+    __tablename__ = "live_tables"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    expires: Mapped[float] = mapped_column(Float)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
 class Game(Base):
     __tablename__ = "games"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)

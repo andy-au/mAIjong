@@ -6,11 +6,17 @@ import { wsUrl } from "./api";
 export class GameSocket {
   private ws: WebSocket | null = null;
   private closed = false;
+  private lastMessage = 0;
   private retries = 0;
   private ping: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly wake = () => {
-    if (this.closed || this.ws?.readyState === WebSocket.OPEN) return;
+    if (this.closed || document.hidden || this.ws?.readyState === WebSocket.CONNECTING) return;
+    if (this.ws?.readyState === WebSocket.OPEN && Date.now() - this.lastMessage < 35000) {
+      this.send({ type: "PING" });
+      return;
+    }
+    if (this.ping) clearInterval(this.ping);
     this.ws?.close();
     this.connect();
   };
@@ -19,11 +25,12 @@ export class GameSocket {
 
   connect() {
     if (this.closed) return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
     if (typeof window !== "undefined") {
       window.removeEventListener("online", this.wake);
       window.addEventListener("online", this.wake);
-      window.removeEventListener("visibilitychange", this.wake);
-      window.addEventListener("visibilitychange", this.wake);
+      document.removeEventListener("visibilitychange", this.wake);
+      document.addEventListener("visibilitychange", this.wake);
     }
     const store = useGame.getState();
     store.setStatus(this.retries ? "reconnecting" : "connecting");
@@ -32,12 +39,19 @@ export class GameSocket {
     const ws = new WebSocket(`${wsUrl()}/ws/game/${this.roomId}${q}`);
     this.ws = ws;
     ws.onopen = () => {
+      if (this.closed || this.ws !== ws) return;
+      this.lastMessage = Date.now();
       this.retries = 0;
       useGame.getState().setStatus("open");
       useGame.getState().setSender((m) => this.send(m));
-      this.ping = setInterval(() => this.send({ type: "PING" }), 30_000);
+      this.ping = setInterval(() => {
+        if (Date.now() - this.lastMessage > 35000) ws.close();
+        else this.send({ type: "PING" });
+      }, 15000);
     };
     ws.onmessage = (e) => {
+      if (this.closed || this.ws !== ws) return;
+      this.lastMessage = Date.now();
       let frame: ServerMessage;
       try {
         frame = JSON.parse(e.data) as ServerMessage;
@@ -48,6 +62,7 @@ export class GameSocket {
       for (const msg of unpackFrame(frame)) handle(msg);
     };
     ws.onclose = (e) => {
+      if (this.closed || this.ws !== ws) return;
       if (this.ping) clearInterval(this.ping);
       useGame.getState().setSender(null);
       if (this.closed || e.code >= 4400) {
@@ -71,7 +86,7 @@ export class GameSocket {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (typeof window !== "undefined") {
       window.removeEventListener("online", this.wake);
-      window.removeEventListener("visibilitychange", this.wake);
+      document.removeEventListener("visibilitychange", this.wake);
     }
     this.ws?.close();
   }

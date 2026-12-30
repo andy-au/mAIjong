@@ -177,6 +177,7 @@ export default function RoomPage() {
   if (room?.status === "WAITING" || (!view && room)) {
     return room.status === "WAITING" ? <WaitingRoom room={room} seat={seat} /> : <Loading />;
   }
+  if (status === "closed") return <MissingState title="連線已結束" message="房間或入座憑證已失效，請返回大廳。" linkLabel="回大廳" />;
   if (!room) return <Loading text={t(STATUS_TEXT[status] ?? "載入中…")} />;
 
   return (

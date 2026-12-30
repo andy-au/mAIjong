@@ -168,7 +168,10 @@ export function loadTicket(roomId: string): { seat: number; token: string } | nu
   try {
     const raw = localStorage.getItem(`maijong.ticket.${roomId}`);
     const ticket = raw ? JSON.parse(raw) : null;
-    return Number.isInteger(ticket?.seat) && ticket.token ? ticket : null;
+    if (!Number.isInteger(ticket?.seat) || !ticket.token) return null;
+    const payload = ticket.token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    if (JSON.parse(atob(payload)).exp * 1000 <= Date.now()) return null;
+    return ticket;
   } catch {
     return null;
   }
