@@ -1,5 +1,6 @@
 "use client";
 
+import { useTableScreen } from "@/components/Pwa/TableScreen";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
@@ -70,6 +71,7 @@ export default function RoomPage() {
   const t = useT();
   const [tableRef, layout] = useTableLayout(room?.config.hand_size ?? 16);
   useTableKeys();
+  const screenControls = useTableScreen(Boolean(view && ticket));
 
   useEffect(() => {
     const saved = loadTicket(id);
@@ -211,6 +213,7 @@ export default function RoomPage() {
                 <div className="text-[10px] text-mist">{t("房間號碼")}</div>
                 <div className="tabular mt-0.5 font-display text-lg font-black tracking-[0.18em] text-gold">{room.code}</div>
               </div>
+              {screenControls}
               <Link href="/" aria-label={t("回大廳")} className="table-top-button w-full justify-start px-3">回大廳</Link>
               <div className="flex items-center justify-between px-1 text-sm text-ivory"><span>語言</span><LocaleToggle /></div>
             </div>}

@@ -1,0 +1,2 @@
+- Recover private tables from database snapshots and resume valid seat tickets
+- Add fullscreen controls and a foreground screen wake lock
