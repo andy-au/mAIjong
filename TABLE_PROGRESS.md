@@ -7,3 +7,4 @@
 - Track player stats across seat changes and share a scorecard with a trend graph
 - Explain each scoring pattern and open hand replays from session history
 - Migrate private room snapshots, verify restart recovery and expose deployed revision
+- Run 100 seeded HK and Taiwan four-bot hands with tile, turn and score checks on branch pushes
