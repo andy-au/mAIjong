@@ -12,3 +12,4 @@
 - Add optional one-tap discards, latest-tile preview, meld and flower movement and tile sounds
 - Weigh exposed threats and live suit routes without using hidden tiles for either ruleset
 - Give hosts private table controls, protect removed seats and resume paused tables when hosts leave
+- Remember successful room settings separately for both variants and add quick chat replies

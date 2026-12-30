@@ -46,6 +46,11 @@ export function SidePanel({ names }: { names: string[] }) {
           sendChat(text);
           setText("");
         }}>
+          <div className="flex w-full flex-wrap gap-1">
+            {["😂","👍","快啲啦","靚牌","好運"].map(phrase =>
+              <button type="button" key={phrase} className="rounded-lg bg-white/10 px-2 py-2"
+                onClick={() => sendChat(phrase)}>{phrase}</button>)}
+          </div>
           <input value={text} onChange={(e) => setText(e.target.value.slice(0, 200))} aria-label={t("聊天訊息")}
             className="min-w-0 flex-1 rounded-md border border-felt-line bg-felt px-2 py-1.5" placeholder={t("說點什麼")} />
           <button className="rounded-md border border-ivory/30 px-3">{t("送出")}</button>

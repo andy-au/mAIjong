@@ -103,6 +103,39 @@ export default function Lobby() {
     }
   }
 
+  // Only restore settings from successfully opened tables, never the player's identity.
+  useEffect(() => {
+    try {
+      const common = JSON.parse(localStorage.getItem("quelong.table.v1") || "null");
+      if (common && [13,16].includes(common.handSize) && common.seats?.length === 4) {
+        setHandSize(common.handSize);
+        setRounds(common.rounds);
+        setTimeLimit(common.timeLimit);
+        setSeats(common.seats);
+      }
+      const hk = JSON.parse(localStorage.getItem("quelong.rules.13") || "null");
+      if (hk) {
+        setHkMinFaan(hk.hk_min_faan);
+        setHkMaxFaan(hk.hk_max_faan);
+        setHkMinPoints(hk.hk_min_points);
+        setHkScoring(hk.hk_scoring);
+        if (hk.hk_custom_points?.length === 13) setHkCustomPoints(hk.hk_custom_points);
+        setHkDiscardMode(hk.hk_discard_mode);
+        setHkFlowers(hk.hk_flowers);
+        setHkClosedFaan(hk.hk_closed_faan);
+        setHkBao(hk.hk_bao);
+        setHkBaoCoversDiscard(hk.hk_bao_covers_discard);
+      }
+      const tw = JSON.parse(localStorage.getItem("quelong.rules.16") || "null");
+      if (tw) {
+        setBasePoints(tw.base_points);
+        setTaiPoints(tw.tai_points);
+        setLigu(tw.ligu);
+        setMigiRounds(tw.migi_rounds);
+      }
+    } catch { /* storage may be unavailable */ }
+  }, []);
+
   const create = () =>
     run("create", async () => {
       const r = await rooms.create("PRIVATE", {
@@ -113,6 +146,11 @@ export default function Lobby() {
       });
       const j = await rooms.join(r.room_id, hostName.trim() || undefined, 0);
       saveTicket(r.room_id, j);
+      try {
+        localStorage.setItem("quelong.table.v1", JSON.stringify({ handSize, rounds, timeLimit, seats }));
+        localStorage.setItem("quelong.rules."+handSize, JSON.stringify(handSize === 16
+          ? taiConfig : {...hkConfig, hk_custom_points: hkCustomPoints}));
+      } catch { /* optional browser preferences */ }
       router.push(`/room/${r.room_id}`);
     });
 
