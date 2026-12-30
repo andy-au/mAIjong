@@ -26,12 +26,12 @@ function buildTextures(font: string) {
   const cache = new Map<number, Texture>();
   return {
     depth, back, rel: 0,
-    get(id: number | null) {
-      const key = (id ?? 42) + (depth ? this.rel * 43 : 0);
+    get(id: number | null, standing: boolean) {
+      const key = (id ?? 42) + (depth ? (this.rel + (standing ? 4 : 0)) * 43 : 0);
       let texture = cache.get(key);
       if (!texture) {
         const face = tileCanvas(id, font, 3, depth ? "jade" : back);
-        texture = Texture.from(depth ? raisedTile(id === null ? null : face, back, this.rel) : face);
+        texture = Texture.from(depth ? raisedTile(id === null ? null : face, back, this.rel, standing) : face);
         cache.set(key, texture);
       }
       return texture;
@@ -102,8 +102,8 @@ function poolFor(app: Application): SpritePool {
   return p;
 }
 
-function tileSprite(tex: Textures, id: number | null, w: number): Sprite {
-  const s = pool.get(tex.get(id));
+function tileSprite(tex: Textures, id: number | null, w: number, standing = false): Sprite {
+  const s = pool.get(tex.get(id, standing));
   s.width = w;
   s.height = (w * TILE_H) / TILE_W;
   return s;
@@ -313,7 +313,7 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
   const handTiles = (p.hand ?? Array(p.hand_count).fill(null))
     .slice(0, dealVisible === null ? undefined : dealVisible);
   for (const t of handTiles) {
-    const s = tileSprite(tex, t, w);
+    const s = tileSprite(tex, t, w, true);
     s.x = x;
     s.y = y;
     area.addChild(s);
@@ -359,7 +359,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
   const selectedIdx = sc.selected === null ? -1 : tiles.indexOf(sc.selected);
 
   const place = (t: number, i: number | "drawn") => {
-    const s = tileSprite(tex, hidden ? null : t, w);
+    const s = tileSprite(tex, hidden ? null : t, w, true);
     const isSel = i === "drawn" ? sc.selected === t && selectedIdx === -1 : i === selectedIdx;
     s.x = x;
     const lowerRow = rows.length === 2 && (i === "drawn" || i >= split);
@@ -396,7 +396,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     x = (g.W - rowW) / 2;
     y = g.H - h - g.handBottom - (rows.length - 1 - k) * (h + 6);
     // soft shadow under the row
-    stage.addChild(new Graphics().roundRect(x - 10, y + h - 6, rowW + 20, 16, 8)
+    if (!tex.depth) stage.addChild(new Graphics().roundRect(x - 10, y + h - 6, rowW + 20, 16, 8)
       .fill({ color: COLORS.shadow, alpha: 0.35 }));
     if (last && p.melds.length) {
       x = drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected, sc.view.hand_size ?? 16, enter) + w * 0.5;

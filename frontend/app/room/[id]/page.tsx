@@ -234,7 +234,7 @@ export default function RoomPage() {
               onBao={declareBao} />
           )}
           <h1 className="sr-only">雀龍 Powered by 麥醬</h1>
-          <div className="mahjong-top-controls absolute top-3 right-4 z-10 flex items-start gap-2">
+          <div className="mahjong-top-controls absolute top-3 right-4 z-40 flex items-start gap-2">
             <PushToTalk compact />
             <button type="button" aria-label="牌桌選單" aria-expanded={showMenu} aria-controls="table-controls-menu"
               onClick={() => setShowMenu((open) => !open)} className="table-top-button" style={{ width: 44, height: 44 }}>
