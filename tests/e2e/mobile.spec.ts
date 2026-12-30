@@ -68,9 +68,19 @@ test("All calls use one system Cantonese voice even after voice list changes", a
       getVoices: () => JSON.parse(sessionStorage.voices || "[]"),
       speak: (u: SpeechSynthesisUtterance) => {
         sessionStorage.played = (sessionStorage.played || "") + u.voice?.name + u.text + ",";
-        u.dispatchEvent(new Event("start"));
+        const mode = sessionStorage.mode;
+        delete sessionStorage.mode;
+        if (mode === "silent") return;
+        if (mode === "error") {
+          u.onerror?.({error:"synthesis-failed"} as SpeechSynthesisErrorEvent);
+          return;
+        }
+        u.onstart?.(new Event("start") as SpeechSynthesisEvent);
+        if (mode !== "stuck") setTimeout(() => u.onend?.(new Event("end") as SpeechSynthesisEvent), 40);
       },
-      cancel: () => {},
+      cancel: () => { sessionStorage.cancels = String(Number(sessionStorage.cancels || 0)+1); },
+      paused:false,
+      resume() { this.paused = false; },
     });
     Object.defineProperty(window,"speechSynthesis",{value:synth});
     Object.defineProperty(window,"SpeechSynthesisUtterance",{value:class extends EventTarget {
@@ -104,6 +114,23 @@ test("All calls use one system Cantonese voice even after voice list changes", a
     await page.getByText(button,{exact:true}).click();
     await expect.poll(played).toContain("A"+phrase+",");
   }
+  // A lost start must retry once. A lost end must not replay the old tile.
+  for (const mode of ["silent","error","stuck"]) {
+    await page.evaluate(mode => {sessionStorage.mode=mode;sessionStorage.played="";},mode);
+    await page.getByText("試聽九萬").click();
+    await expect.poll(played).toContain("A九萬,");
+    if (mode === "stuck") {
+      await page.getByText("試聽上",{exact:true}).click();
+      await expect.poll(played).toBe("A九萬,A鞝,");
+    } else {
+      await expect.poll(played).toBe("A九萬,A九萬,");
+    }
+  }
+  await page.evaluate(() => {
+    Object.assign(speechSynthesis,{paused:true});
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(()=>page.evaluate(()=>speechSynthesis.paused)).toBe(false);
   const before = await played();
   await page.getByRole("button",{name:"本把 AI 代打"}).click();
   await expect.poll(played,{timeout:10000}).not.toBe(before);

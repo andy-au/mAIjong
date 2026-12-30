@@ -19,3 +19,4 @@
 - Announce discard wins as 食滸 (sik6 wu2) while keeping self-draw unchanged
 - Use one system Cantonese voice for every call and add chi and win previews
 - Use 鞝 and 同 for system speech while retaining 食滸 and the visible tile names
+- Recover stalled Cantonese speech and serialize rapid table calls on a single system voice
