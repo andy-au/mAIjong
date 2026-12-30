@@ -1,4 +1,5 @@
 "use client";
+import { HostControls } from "@/components/HUD/HostControls";
 import { Invite } from "@/components/HUD/Invite";
 
 import { useTableScreen } from "@/components/Pwa/TableScreen";
@@ -120,6 +121,10 @@ export default function RoomPage() {
   }, [id, pendingJoin]);
 
   if (ticket === undefined) return null;
+  if (room?.room_id === id && room.disbanded)
+    return <MissingState title="房間已解散" message="房主已結束這桌牌局。" linkLabel="回大廳" />;
+  if (status === "closed" && room?.room_id === id)
+    return <MissingState title="已離桌" message="座位已失效，請返回大廳。" linkLabel="回大廳" />;
 
   if (ticket === null) {
     if (pendingJoin && room?.room_id === id && view?.you === null) {
@@ -237,6 +242,7 @@ export default function RoomPage() {
                 <input type="range" min={0} max={1} step={0.05} defaultValue={volume(i)}
                   className="w-full accent-amber-400" onChange={e=>setVolume(i,e.target.valueAsNumber)} />
               </label>)}
+              <HostControls />
               {room.type === "PRIVATE" && <Invite room={room} />}
               <label className="flex items-center justify-between px-1 py-2 text-sm">廣東話報牌
                 <input type="checkbox" defaultChecked={callsEnabled()} className="size-5 accent-amber-400"
@@ -261,6 +267,13 @@ export default function RoomPage() {
             <span className="sr-only">{t("房間")} {room.code} · {room.config.hand_size === 13 ? t("香港十三張") : t("台灣十六張")} · {view ? t("{wind}風圈・第 {n} 手", { wind: windName(view.round_wind), n: handNo ?? played }) : ""}</span>
           </div>
           {STATUS_TEXT[status] && <span className="absolute top-20 right-8 z-30 rounded bg-zhong/90 px-2 py-1 text-sm">{t(STATUS_TEXT[status])}</span>}
+          {room.paused && <div role="status" className="absolute inset-0 z-40 grid place-content-center bg-black/70 text-center">
+            <strong className="text-2xl text-gold">牌局暫停</strong>
+            {seat === room.host_seat ?
+              <button className="mt-4 rounded-xl bg-gold px-6 py-3 font-bold text-felt-deep"
+                onClick={() => useGame.getState().sender?.({type:"HOST_CONTROL",payload:{op:"resume"}})}>繼續牌局</button> :
+              <span className="mt-2 text-sm text-ivory">等候房主繼續</span>}
+          </div>}
           <HandList />
           <TableAnnouncer />
           <div className="table-dock absolute right-3 z-10 flex h-14 items-center gap-2 overflow-x-auto"

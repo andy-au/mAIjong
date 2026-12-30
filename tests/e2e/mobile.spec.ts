@@ -14,6 +14,11 @@ for (const hand_size of [13,16]) test(`rotate live ${hand_size}-tile table`, asy
   await page.getByLabel("暱稱").fill("測試");
   await page.getByRole("button",{name:"入座"}).click();
   await expect(page.getByText("邀請朋友")).toBeVisible();
+  await page.getByRole("button",{name:"房主管理"}).click();
+  const difficulty = page.getByLabel("座位 2 難度");
+  await difficulty.selectOption("3");
+  await expect(difficulty).toHaveValue("3");
+  await page.getByLabel("關閉管理").click();
   expect((await request.post(api+"/"+room_id+"/start")).ok()).toBeTruthy();
   await expect(page.locator("canvas").first()).toBeVisible({timeout:30000});
   for (const [width,height] of sizes) {
@@ -35,4 +40,16 @@ for (const hand_size of [13,16]) test(`rotate live ${hand_size}-tile table`, asy
   }
   await page.getByLabel("牌桌選單").click();
   await expect(page.getByText("房間號碼",{exact:true})).toBeVisible();
+  const mode = page.getByRole("checkbox",{name:"單擊出牌"});
+  await expect(mode).not.toBeChecked();
+  await mode.check();
+  await page.getByRole("button",{name:"房主管理"}).click();
+  await page.getByRole("button",{name:"暫停牌局"}).click();
+  await expect(page.getByText("牌局暫停")).toBeVisible();
+  await page.getByRole("button",{name:"繼續牌局"}).click();
+  await expect(page.getByText("牌局暫停")).toBeHidden();
+  await page.getByRole("button",{name:"房主管理"}).click();
+  page.once("dialog", d=>d.accept());
+  await page.getByRole("button",{name:"解散房間"}).click();
+  await expect(page.getByText("房間已解散")).toBeVisible();
 });

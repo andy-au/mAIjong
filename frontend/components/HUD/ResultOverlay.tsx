@@ -1,4 +1,5 @@
 "use client";
+import { HostControls } from "@/components/HUD/HostControls";
 import { PatternDetail } from "./PatternDetail";
 
 import { chiOrder } from "@/lib/chi";
@@ -415,7 +416,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
           </div>
         )}
         {(stage >= 3 || (drawn && !win)) && room?.type !== "PRIVATE" && <Rewards />}
-        {room?.type === "PRIVATE" && <div className="mt-5"><ScoreHistory room={room} names={names} /></div>}
+        {room?.type === "PRIVATE" && <div className="mt-5"><HostControls /><ScoreHistory room={room} names={names} /></div>}
         {gameEnd && scenario ? <ScenarioWrapUp info={scenario} /> : gameEnd ? (
           <div className="mt-6">
             <h3 className="text-center font-display text-3xl font-black">{t("最終名次")}</h3>

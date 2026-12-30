@@ -59,12 +59,19 @@ export class GameSocket {
         return; // ignore malformed frame
       }
       const handle = useGame.getState().handle;
-      for (const msg of unpackFrame(frame)) handle(msg);
+      for (const msg of unpackFrame(frame)) {
+        handle(msg);
+        if (msg.type === "REMOVED" || (msg.type === "ROOM_STATE" && msg.payload.disbanded)) {
+          this.retire();
+          return;
+        }
+      }
     };
     ws.onclose = (e) => {
       if (this.closed || this.ws !== ws) return;
       if (this.ping) clearInterval(this.ping);
       useGame.getState().setSender(null);
+      if (e.code === 4403) return this.retire();
       if (this.closed || e.code >= 4400) {
         useGame.getState().setStatus("closed");
         return;
@@ -78,6 +85,16 @@ export class GameSocket {
 
   send(msg: object) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+  }
+
+  private retire() {
+    try {
+      localStorage.removeItem("maijong.ticket."+this.roomId);
+      localStorage.removeItem("maijong.pending."+this.roomId);
+    } catch {}
+    this.close();
+    useGame.getState().setSender(null);
+    useGame.getState().setStatus("closed");
   }
 
   close() {

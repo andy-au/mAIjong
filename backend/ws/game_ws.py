@@ -77,7 +77,10 @@ async def game_socket(ws: WebSocket, room_id: str, token: str | None = None,
     await ws.accept()
     METRICS.ws_connected()
     sock: Any = BatchingSocket(ws) if batch else ws
-    await room.connect(seat, sock)
+    if not await room.connect(seat, sock, claims.get("epoch", 0) if token else 0):
+        METRICS.ws_disconnected()
+        await ws.close(code=4403)
+        return
     bucket = TokenBucket(_limit("RATE_LIMIT_WS_PER_SEC", "20"), 1)  # per socket
     try:
         while True:
@@ -96,9 +99,9 @@ async def game_socket(ws: WebSocket, room_id: str, token: str | None = None,
                 if msg.get("type") == "ACTION":
                     # the dropped move cleared the client's buttons: send the request again
                     # so the hand cannot stall waiting for a move that never arrives
-                    await room.handle(seat, {"type": "READY"})
+                    await room.handle(seat, {"type": "READY"}, sock)
                 continue
-            await room.handle(seat, msg)
+            await room.handle(seat, msg, sock)
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:

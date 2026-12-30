@@ -144,6 +144,10 @@ class Room:
         self.seats: list[Seat | None] = [None] * 4
         # WS tickets retain their original seat; this maps it to the current drawn seat.
         self.seat_alias = [0, 1, 2, 3]
+        self.ticket_epoch = [0] * 4
+        self.paused = False
+        self.pause_left: float | None = None
+        self.disbanded = False
         self.match: MatchState | None = None
         self.game: GameState | None = None
         self.version = 0
@@ -286,7 +290,7 @@ class Room:
         cfg = self.config
         return {
             "room_id": self.id, "code": self.code, "type": self.kind, "status": self.status,
-            "host_id": self.host_id,
+            "host_id": self.host_id, "paused": self.paused, "disbanded": self.disbanded,
             "host_seat": self.host_seat,
             "seats": [s.public() if s else None for s in self.seats],
             "scenario": self.scenario_info,
@@ -317,8 +321,10 @@ class Room:
         }
 
     # ------------------------------------------------------------ connections
-    async def connect(self, seat: int | None, ws: Socket) -> None:
+    async def connect(self, seat: int | None, ws: Socket, epoch: int = 0) -> bool:
         async with self.lock:
+            if self.disbanded or (seat is not None and epoch != self.ticket_epoch[seat]):
+                return False
             if seat is not None:
                 seat = self.seat_alias[seat]
             if seat is None:
@@ -345,6 +351,7 @@ class Room:
                 if reconnect:
                     await self._broadcast("PLAYER_RECONNECTED", {"seat": seat})
             await self._sync_one(seat, ws)
+            return True
 
     async def disconnect(self, seat: int | None, ws: Socket) -> None:
         async with self.lock:
@@ -355,12 +362,13 @@ class Room:
                     self.spectators.remove(ws)
                 return
             st = self.seats[seat]
-            if st is None:
+            if st is None or ws not in st.sockets:
                 return
-            with contextlib.suppress(ValueError):
-                st.sockets.remove(ws)
+            st.sockets.remove(ws)
             if st.sockets or st.is_bot:
                 return
+            if self.paused and seat == self.host_seat:
+                await self._pause(False)
             st.disconnected_at = time.time()
             # the others can show how long until an AI plays this seat (none before the start)
             grace = (get_settings().grace_period_sec
@@ -465,8 +473,87 @@ class Room:
             })
         await self._after_change([])
 
-    async def handle(self, seat: int, msg: dict[str, Any]) -> None:
-        seat = self.seat_alias[seat]
+    async def _pause(self, paused: bool) -> None:
+        if self.paused == paused or self.status != "IN_GAME":
+            return
+        self.version += 1  # invalidate outstanding bot and timeout tasks
+        self.paused = paused
+        if paused:
+            self.pause_left = max(0, self.deadline - time.time()) if self.deadline else None
+            self.deadline = None
+        else:
+            if self.pause_left is not None:
+                self.deadline = time.time() + self.pause_left
+            self._schedule_actors()
+        await self._broadcast("ROOM_STATE", self.public())
+        if not paused and self.game:
+            for p in acting_players(self.game):
+                await self._send_seat(p, "ACTION_REQUEST", self._request(p))
+
+    async def _host_control(self, seat: int, payload: dict[str, Any]) -> None:
+        if self.kind != "PRIVATE" or seat != self.host_seat or self.status == "GAME_END":
+            return
+        op = payload.get("op")
+        if op in ("pause", "resume"):
+            await self._pause(op == "pause")
+            return
+        if op == "close":
+            self.version += 1
+            self.disbanded = True
+            self.status = "GAME_END"
+            self.paused = False
+            self.pending_joins.clear()
+            self.deadline = None
+            self._close_agents()
+            self._persist()
+            await self._broadcast("ROOM_STATE", self.public())
+            return
+        if self.status not in ("WAITING", "ROUND_END"):
+            return
+        target = payload.get("seat")
+        if type(target) is not int or not 0 <= target < 4 or target == seat:
+            return
+        old = self.seats[target]
+        level = payload.get("level")
+        if op == "remove":
+            if not old or old.is_bot:
+                return
+            self.ticket_epoch[self.seat_alias.index(target)] += 1
+            self.pending_joins = [r for r in self.pending_joins if r["seat"] != target]
+            level = None if self.status == "WAITING" else get_settings().default_bot_level
+        elif op == "bot":
+            if old and not old.is_bot:
+                return
+            if not (level is None and self.status == "WAITING") and (
+                    type(level) is not int or level not in LEVEL_NAMES):
+                return
+        else:
+            return
+        if old:
+            closer = getattr(old.agent, "close", None)
+            if callable(closer):
+                closer()
+        self.config.bot_levels[target] = level
+        self.seats[target] = None if level is None else Seat(
+            target, name=bot_name(target, level), bot_level=level,
+            agent=create_agent(level, hand_size=self.config.hand_size))
+        if old and not old.is_bot:
+            for socket in old.sockets:
+                await self._send(socket, "REMOVED", {})
+        self._persist()
+        await self._broadcast("ROOM_STATE", self.public())
+        if self.status == "ROUND_END":
+            self.result_confirmed.discard(target)
+            await self._broadcast("RESULT_CONFIRMATIONS", self._result_wait())
+            if (self.match and (not self.match.finished or self.renewal_open)
+                    and self._required_confirmations() <= self.result_confirmed):
+                await self._advance_hand_locked()
+
+    async def handle(self, seat: int, msg: dict[str, Any], source: Socket | None = None) -> None:
+        ticket = seat
+        seat = self.seat_alias[ticket]
+        if self.disbanded:
+            return
         kind = msg.get("type")
         payload = msg.get("payload")
         if not isinstance(payload, dict):  # e.g. a bare string: treat as no payload
@@ -479,6 +566,15 @@ class Room:
                                                    "room": self.public()})
             return
         async with self.lock:
+            seat = self.seat_alias[ticket]
+            current = self.seats[seat]
+            if self.disbanded or (source and (not current or source not in current.sockets)):
+                return
+            if kind == "HOST_CONTROL":
+                await self._host_control(seat, payload)
+                return
+            if self.paused and kind in ("ACTION", "EXTEND_TIME", "BAO", "HINT_REQUEST"):
+                return
             if kind == "CHAT":
                 text = clean_text(str(payload.get("message", "")))
                 if text:
@@ -719,6 +815,8 @@ class Room:
             self.deadline = time.time() + self.config.time_limit
 
     def _schedule_actors(self) -> None:
+        if self.paused or self.disbanded:
+            return
         g = self.game
         if g is None or g.phase is Phase.ENDED:
             return
@@ -1019,6 +1117,7 @@ class Room:
             "id": self.id, "code": self.code, "kind": self.kind, "host_id": self.host_id,
             "host_seat": self.host_seat, "renewal_open": self.renewal_open,
             "score_history": self.score_history,
+            "ticket_epoch": self.ticket_epoch,
             "seat_alias": self.seat_alias,
             "ended_view": (masked_state(self.game, None) if self.game and self.status == "ROUND_END"
                            else self.ended_view),
@@ -1071,6 +1170,7 @@ class Room:
         self.host_seat = snap.get("host_seat")
         self.renewal_open = bool(snap.get("renewal_open", False))
         self.score_history = list(snap.get("score_history") or [])
+        self.ticket_epoch = list(snap.get("ticket_epoch") or [0] * 4)
         self.seat_alias = list(snap.get("seat_alias") or [0, 1, 2, 3])
         now = time.time()
         for raw in snap["seats"]:

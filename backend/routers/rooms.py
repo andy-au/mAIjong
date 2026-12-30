@@ -205,7 +205,8 @@ def export_scores(code: str, db: SessionDep) -> Response:
 
 def _seat_token(room: Room, seat: int, user_id: str | None, name: str) -> str:
     # WebSocket connections resolve the original ticket index through seat_alias.
-    return create_ws_token(room.id, room.seat_alias.index(seat), user_id, name)
+    ticket = room.seat_alias.index(seat)
+    return create_ws_token(room.id, ticket, user_id, name, room.ticket_epoch[ticket])
 
 
 def _join(room: Room, user: User | None, body: JoinIn) -> JoinOut:

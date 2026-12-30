@@ -214,6 +214,7 @@ export const useGame = create<GameState>((set, get) => ({
   },
   rematch: () => get().sender?.({ type: "REMATCH" }),
   act: (a) => {
+    if (get().room?.paused) return;
     get().sender?.({ type: "ACTION", payload: a });
     set({ legal: [], deadline: null, waits: {}, selected: null, hint: null });
   },

@@ -95,6 +95,8 @@ export interface RoomInfo {
   type: string;
   status: "WAITING" | "IN_GAME" | "ROUND_END" | "GAME_END";
   host_id: string | null;
+  paused?: boolean;
+  disbanded?: boolean;
   host_seat?: number | null;
   seats: (SeatInfo | null)[];
   /** the practice question, for scenario rooms */

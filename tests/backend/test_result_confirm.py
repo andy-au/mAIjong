@@ -118,3 +118,58 @@ def test_drawn_seats_keep_original_websocket_tickets_and_scores() -> None:
         assert second.messages[-1]["type"] == "SEAT_DRAW"
 
     asyncio.run(run())
+
+
+def test_host_remove_revokes_ticket_and_does_not_block_next_hand():
+    async def run():
+        room, _, second = waiting_room()
+        remove = {"type": "HOST_CONTROL", "payload": {"op": "remove", "seat": 1}}
+        await room.handle(1, remove)
+        assert not room.seats[1].is_bot
+        await room.handle(0, {"type": "CONFIRM_RESULT"})
+        await room.handle(0, remove)
+        assert room.seats[1].is_bot and second.messages[-1]["type"] == "REMOVED"
+        assert not await room.connect(1, Socket())
+        assert room.status == "IN_GAME"
+        await room.close()
+
+    asyncio.run(run())
+
+
+def test_pause_survives_queued_bot_move_and_resumes_on_disconnect():
+    async def run():
+        room = Room("r", "ABC123", "PRIVATE", RoomConfig(bot_delay=20), None)
+        room.join(None, "host")
+        socket = Socket()
+        await room.connect(0, socket)
+        await room.start()
+        version = room.version
+        await room.handle(0, {"type": "HOST_CONTROL", "payload": {"op": "pause"}})
+        assert room.paused and room.deadline is None
+        await room._auto_move(room.game.turn, version, 0, False)
+        assert not room.actions
+        await room.disconnect(0, socket)
+        assert not room.paused
+        await room.close()
+
+    asyncio.run(run())
+
+
+def test_host_edits_waiting_room_and_disbands():
+    async def run():
+        room = Room("r", "ABC123", "PRIVATE", RoomConfig(hand_size=13), None)
+        room.join(None, "host")
+        room.join(None, "guest")
+        bot = {"type": "HOST_CONTROL", "payload": {"op": "bot", "seat": 2, "level": 4}}
+        close = {"type": "HOST_CONTROL", "payload": {"op": "close"}}
+        await room.handle(1, bot)
+        await room.handle(1, close)
+        assert room.seats[2] is None and room.status == "WAITING"
+        await room.handle(0, bot)
+        assert room.seats[2].bot_level == 4
+        await room.handle(0, close)
+        assert not await room.connect(1, Socket())
+        assert room.status == "GAME_END"
+        await room.close()
+
+    asyncio.run(run())

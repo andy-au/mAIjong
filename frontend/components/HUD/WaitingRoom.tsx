@@ -1,4 +1,5 @@
 "use client";
+import { HostControls } from "@/components/HUD/HostControls";
 import { Invite } from "@/components/HUD/Invite";
 
 import { useEffect, useMemo, useState } from "react";
@@ -64,6 +65,7 @@ export function WaitingRoom({ room, seat }: { room: RoomInfo; seat: number | nul
             {room.code}
           </span>
           <Invite room={room} />
+          <HostControls />
           <GameButton variant="ghost" size="sm" onClick={() => {
             navigator.clipboard?.writeText(link).then(() => setCopied(true));
           }}>
@@ -112,7 +114,7 @@ export function WaitingRoom({ room, seat }: { room: RoomInfo; seat: number | nul
           ))}
         </ul>
         {error && <p role="alert" className="mt-4 animate-wiggle font-bold text-zhong">{error}</p>}
-        <GameButton size="xl" className="mt-8 w-full" onClick={start} disabled={busy}>
+        <GameButton size="xl" className="mt-8 w-full" onClick={start} disabled={busy || (!quick && room.host_seat != null && room.host_seat !== seat)}>
           {busy ? t("開局中…") : quick ? t("不等了，直接和 AI 開打") : t("開始")}
         </GameButton>
       </section>

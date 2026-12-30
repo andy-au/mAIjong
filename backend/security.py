@@ -35,9 +35,11 @@ def create_access_token(user_id: str) -> str:
     return _encode({"sub": user_id, "kind": "access"}, ttl)
 
 
-def create_ws_token(room_id: str, seat: int, user_id: str | None, name: str) -> str:
+def create_ws_token(room_id: str, seat: int, user_id: str | None, name: str,
+                    epoch: int = 0) -> str:
     return _encode(
-        {"sub": user_id or "", "kind": "ws", "room": room_id, "seat": seat, "name": name},
+        {"sub": user_id or "", "kind": "ws", "room": room_id, "seat": seat, "name": name,
+         "epoch": epoch},
         WS_TOKEN_TTL,
     )
 

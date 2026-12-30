@@ -486,7 +486,7 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
         : null,
       onTile: (tile) => {
         const cur = useGame.getState();
-        if (cur.selected === tile || cur.singleTap) {
+        if (cur.selected === tile || (cur.singleTap && !cur.legal.some(a => a.action_type === "TING" && a.tile === tile))) {
           const ting = cur.legal.find((a) => a.action_type === "TING" && a.tile === tile);
           const plain = cur.legal.find((a) => a.action_type === "DISCARD" && a.tile === tile);
           // a second tap discards; declaring ready is an explicit button
