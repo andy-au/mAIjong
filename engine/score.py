@@ -278,7 +278,7 @@ def _detect_ids(
     concealed_tri: int,
     all_exposed: bool,
     shapes: set[WaitShape],
-    single_wait: bool,
+    wait_count: int,
     profile: Profile,
 ) -> list[str]:
     """The patterns one interpretation of the hand earns (before replacements)."""
@@ -353,10 +353,11 @@ def _detect_ids(
         and not ctx.flowers
         and not ctx.self_draw
         and shapes == {WaitShape.RYANMEN}
+        and (wait_count == 2 or not profile.policy("pinghu_requires_two_waits"))
         and (menzen or not profile.policy("pinghu_requires_menzen"))
     ):
         ids.append("T30")
-    if single_wait:
+    if wait_count == 1:
         if pl_shape is WaitShape.KANCHAN:
             ids.append("T33")
         elif pl_shape is WaitShape.PENCHAN:
@@ -376,22 +377,25 @@ def _detect_ids(
     return ids
 
 
-def _single_wait(ctx: WinContext, counts: list[int], n_melds: int) -> bool:
-    """The winning tile is the only tile that would have won the hand.
-
-    Modified in this fork: the melds hold copies of their own, so a hand that
-    only waits for a tile the melds have taken is not a single wait.
-    """
+def _wait_count(ctx: WinContext, counts: list[int], n_melds: int) -> int:
+    """Count distinct winning tiles across the whole pre-win hand, not one decomposition."""
+    assert ctx.win_tile is not None
     before = list(counts)
-    if ctx.win_tile is None:
-        return False
     before[ctx.win_tile] -= 1
-    return winning_tiles(before, n_melds, meld_counts(ctx.melds),
-                         (ctx.hand_size - 1) // 3) == [ctx.win_tile]
+    waits = winning_tiles(before, n_melds, meld_counts(ctx.melds), (ctx.hand_size - 1) // 3)
+    # A separate 嚦咕 out also rules out an otherwise two-sided 平胡.
+    if len(waits) == 2 and ctx.ligu_enabled and not n_melds:
+        for tile in range(34):
+            if tile not in waits and before[tile] < 4:
+                before[tile] += 1
+                if is_ligu_complete(before):
+                    waits.append(tile)
+                before[tile] -= 1
+    return len(waits)
 
 
 def _decomposition_variants(
-    ctx: WinContext, d: Decomposition, single_wait: bool, profile: Profile
+    ctx: WinContext, d: Decomposition, wait_count: int, profile: Profile
 ) -> list[list[TaiItem]]:
     """The priced patterns of every placement of the winning tile."""
     assert ctx.win_tile is not None
@@ -440,7 +444,7 @@ def _decomposition_variants(
             concealed_tri=concealed_tri,
             all_exposed=all_exposed,
             shapes=shapes,
-            single_wait=single_wait,
+            wait_count=wait_count,
             profile=profile,
         )
         variants.append(_price(resolve_replacements(ids, profile), profile, earth_context))
@@ -448,10 +452,10 @@ def _decomposition_variants(
 
 
 def _score_decomposition(
-    ctx: WinContext, d: Decomposition, single_wait: bool, profile: Profile
+    ctx: WinContext, d: Decomposition, wait_count: int, profile: Profile
 ) -> list[TaiItem]:
     """The priciest interpretation of one decomposition."""
-    variants = _decomposition_variants(ctx, d, single_wait, profile)
+    variants = _decomposition_variants(ctx, d, wait_count, profile)
     assert variants
     return max(variants, key=lambda its: sum(i.tai for i in its))
 
@@ -524,9 +528,9 @@ def detected_patterns(
             out.update(item.id for item in _ligu_items(ctx, prof))
         ds = decompositions(counts, n_melds, (ctx.hand_size - 1) // 3)
         if ds:
-            single = _single_wait(ctx, counts, n_melds)
+            wait_count = _wait_count(ctx, counts, n_melds)
             for d in ds:
-                for items in _decomposition_variants(ctx, d, single, prof):
+                for items in _decomposition_variants(ctx, d, wait_count, prof):
                     out.update(item.id for item in items)
     return out
 
@@ -551,8 +555,8 @@ def score_hand(ctx: WinContext, profile: Profile | str | None = None) -> HandSco
             complete = True
             # Modified in this fork: the table-free check in engine.hu replaces the
             # precomputed shanten tables, so scoring needs no binary data file.
-            single = _single_wait(ctx, counts, n_melds)
-            candidates = [_score_decomposition(ctx, d, single, prof) for d in ds]
+            wait_count = _wait_count(ctx, counts, n_melds)
+            candidates = [_score_decomposition(ctx, d, wait_count, prof) for d in ds]
             candidates.append(items)
             items = max(candidates, key=lambda its: sum(i.tai for i in its))
 

@@ -1,7 +1,7 @@
 {
   "name": "taiwan-standard",
   "version": 1,
-  "description": "台灣十六張標準規則（研究建議值）。無官方規則書，此表為本平台預設。爭議值採用研究建議：字一色 16、地聽 8、天聽 16、平胡需門清。天胡/地胡取代門清自摸；天胡取代天聽、地胡取代地聽。地聽/天聽 = 起手即聽牌（配好花後就是聽牌）。花槓取代同一組的正花（依官方七搶一範例「秋1 + 花槓2 = 3 台」）。",
+  "description": "台灣十六張標準規則（研究建議值）。無官方規則書，此表為本平台預設。爭議值採用研究建議：字一色 16、地聽 8、天聽 16、平胡可吃牌，限兩面聽且只聽兩種牌。天胡/地胡取代門清自摸；天胡取代天聽、地胡取代地聽。地聽/天聽 = 起手即聽牌（配好花後就是聽牌）。花槓取代同一組的正花（依官方七搶一範例「秋1 + 花槓2 = 3 台」）。",
   "settlement": {
     "base_points": 100,
     "tai_points": 50,
@@ -107,7 +107,8 @@
   },
   "disabled": [],
   "policies": {
-    "pinghu_requires_menzen": true,
+    "pinghu_requires_menzen": false,
+    "pinghu_requires_two_waits": true,
     "huagang_stacks_zhenghua": false,
     "earth_ting_from_deal": true
   },

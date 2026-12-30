@@ -129,13 +129,20 @@ def test_standard_heavenly_replaces_menzen_tsumo():
     assert ids(c, COMPAT) == {"T15": 24, "T06": 3}
 
 
-def test_standard_pinghu_needs_a_concealed_hand():
+def test_standard_pinghu_allows_chi():
     exposed = ctx("456m 789p 234s 67s 55p", "8s", melds=(meld(MeldType.CHI, "123m"),))
-    assert "T30" not in ids(exposed)
-    # upstream forgot the 門清 check and paid 平胡 for an open hand
+    assert ids(exposed) == {"T30": 2}
     assert ids(exposed, COMPAT).get("T30") == 2
     concealed = ctx("123m 456m 789p 234s 67s 55p", "8s")
     assert ids(concealed)["T30"] == 2
+
+
+def test_standard_pinghu_rejects_three_waits():
+    # 6667 waits on 5, 7 and 8, even if 5 or 8 makes five sequences.
+    for win in ("5s", "7s", "8s"):
+        assert "T30" not in ids(ctx("123m 456m 123p 789p 6667s", win))
+        exposed = ctx("456m 123p 789p 6667s", win, melds=(meld(MeldType.CHI, "123m"),))
+        assert "T30" not in ids(exposed)
 
 
 def test_standard_flowers_do_not_stack_but_the_flag_allows_it():

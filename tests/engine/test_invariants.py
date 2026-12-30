@@ -96,11 +96,11 @@ def ctx_from_hand(concealed: list[int], win_tile: int, **kw) -> WinContext:
     )
 
 
-def single_wait(ctx: WinContext) -> bool:
-    """Was the winning tile the only one that completed the hand?"""
+def wait_count(ctx: WinContext) -> int:
+    """How many distinct tiles completed the hand?"""
     counts = tiles.to_counts(list(ctx.concealed))
     counts[ctx.win_tile] -= 1
-    return winning_tiles(counts, 0) == [ctx.win_tile]
+    return len(winning_tiles(counts, 0))
 
 
 # ---------------------------------------------------------------------------
@@ -195,9 +195,9 @@ def test_the_best_decomposition_is_the_one_that_is_kept():
         counts = tiles.to_counts(hand)
         ds = decompositions(counts, 0)
         assert ds
-        single = single_wait(ctx)
+        waits = wait_count(ctx)
         best = max(
-            sum(i.tai for i in _score_decomposition(ctx, d, single, STANDARD)) for d in ds
+            sum(i.tai for i in _score_decomposition(ctx, d, waits, STANDARD)) for d in ds
         )
         assert score_hand(ctx, STANDARD).tai == best
 
@@ -212,8 +212,8 @@ def test_a_hand_with_one_decomposition_scores_that_decomposition():
             continue
         checked += 1
         ctx = ctx_from_hand(hand, win)
-        single = single_wait(ctx)
-        expected = sum(i.tai for i in _score_decomposition(ctx, ds[0], single, STANDARD))
+        waits = wait_count(ctx)
+        expected = sum(i.tai for i in _score_decomposition(ctx, ds[0], waits, STANDARD))
         assert score_hand(ctx, STANDARD).tai == expected
     assert checked > 20, "not enough unambiguous hands were generated"
 

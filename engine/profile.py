@@ -47,8 +47,9 @@ DEFAULT_PROFILE = "taiwan-standard"
 #: Policy flags the scorer understands.
 KNOWN_POLICIES = frozenset(
     {
-        # 平胡 only counts for a concealed hand (upstream forgot the check).
+        # Optional restrictions on 平胡.
         "pinghu_requires_menzen",
+        "pinghu_requires_two_waits",
         # 花槓 stacks with 正花 instead of replacing it.
         "huagang_stacks_zhenghua",
         # 地聽 / 天聽 are also awarded for a hand that was tenpai when it was

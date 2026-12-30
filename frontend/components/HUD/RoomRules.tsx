@@ -50,6 +50,7 @@ export function RoomRules({ room, onClose }: { room: RoomInfo; onClose: () => vo
           <div className="mt-5 space-y-2">
             <p>通常以五組順子／刻子加一對眼胡牌；啟用嚦咕時亦可用七對加一刻胡牌。</p>
             <p>結算：底分 {config.base_points} ＋ 台數 × 每台 {config.tai_points} 分</p>
+            <p>平胡 2 台，可吃牌。五組順子、數牌做眼、無花、非自摸，須兩面聽且全手只聽兩種牌。三面聽不算（如 6667 聽 5、7、8）。</p>
             <p>MIGI：{config.migi_rounds === 0 ? "關" : `頭 ${config.migi_rounds} 圈（8 台）`} · 嚦咕：{config.ligu ? "開（8 台）" : "關"}</p>
             <p>封頂：{config.tai_cap == null ? "不設封頂" : `${config.tai_cap} 台`}</p>
           </div>
