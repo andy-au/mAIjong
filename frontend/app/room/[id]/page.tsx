@@ -87,12 +87,12 @@ export default function RoomPage() {
   }, [id, ticket]);
 
   useEffect(() => {
-    if (!ticket) return;
+    if (!ticket && !pendingJoin) return;
     useGame.getState().reset();
-    const sock = new GameSocket(id, ticket.token);
+    const sock = new GameSocket(id, ticket?.token ?? null);
     sock.connect();
     return () => sock.close();
-  }, [id, ticket]);
+  }, [id, ticket, pendingJoin]);
 
   useEffect(() => {
     if (!pendingJoin) return;
@@ -121,6 +121,22 @@ export default function RoomPage() {
   if (ticket === undefined) return null;
 
   if (ticket === null) {
+    if (pendingJoin && room?.room_id === id && view?.you === null) {
+      const labels = room.seats.map(s => s ? localName(s.name) : "");
+      const masked = { ...view, players: view.players.map(p => ({ ...p, hand: null })) };
+      return <main className="flex h-dvh flex-col bg-felt-deep">
+        <header className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+          <span role="status" className="font-bold text-gold">{status === "open" ? "觀戰中 · 本局結算後自動入座" : "觀戰重新連線中…"}</span>
+          <Link href="/" className="shrink-0 text-mist">回大廳</Link>
+        </header>
+        <section ref={tableRef} className="relative min-h-0 flex-1 overflow-hidden">
+          {layout && <TableFelt g={layout} />}
+          <TableCanvas fixed={{view:masked, names:labels}} />
+          {layout && <TableHud g={layout} view={masked} names={labels}
+            roundNumber={((view.dealer - (room.match?.first_dealer ?? view.dealer) + 4) % 4) + 1} />}
+        </section>
+      </main>;
+    }
     if (invite === null) return null;
     if (invite === "missing") {
       return <MissingState title={t("找不到這個房間。")} message={t("這一桌可能已經結束，或連結打錯了。")} linkLabel={t("回大廳")} />;

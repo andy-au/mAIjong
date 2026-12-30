@@ -284,7 +284,8 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
 
 function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textures, p: PlayerView,
   sc: Scene, g: TableLayout) {
-  const hand = (p.hand ?? []).slice(0, sc.dealVisible === null ? undefined : sc.dealVisible);
+  const hidden = p.hand === null;
+  const hand = (p.hand ?? Array<number>(p.hand_count).fill(-1)).slice(0, sc.dealVisible === null ? undefined : sc.dealVisible);
   const meldCount = p.melds.reduce((n, m) => n + m.tiles.length, 0);
   const lastDraw = sc.view.last_draw;
   let tiles = hand;
@@ -310,7 +311,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
   const selectedIdx = sc.selected === null ? -1 : tiles.indexOf(sc.selected);
 
   const place = (t: number, i: number | "drawn") => {
-    const s = tileSprite(tex, t, w);
+    const s = tileSprite(tex, hidden ? null : t, w);
     const isSel = i === "drawn" ? sc.selected === t && selectedIdx === -1 : i === selectedIdx;
     s.x = x;
     const lowerRow = rows.length === 2 && (i === "drawn" || i >= split);
