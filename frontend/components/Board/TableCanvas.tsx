@@ -1,5 +1,7 @@
 "use client";
 
+import { chiOrder } from "@/lib/chi";
+
 import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
 import { useEffect, useRef } from "react";
 import type { GameView, MeldView, PlayerView } from "@/lib/protocol";
@@ -156,9 +158,10 @@ function outline(c: Container, s: Sprite, color: number, width = 2.5) {
 /** Draws melds left→right starting at x; returns the x after the last meld.
  * Concealed kongs show their two outer tiles face down (all four for opponents). */
 function drawMelds(c: Container, tex: Textures, melds: MeldView[], x: number, y: number, w: number,
-  highlight: number | null): number {
+  highlight: number | null, size = 16): number {
   for (const m of melds) {
-    m.tiles.forEach((t, i) => {
+    const tiles = m.type === "CHI" ? chiOrder(m.tiles, m.called, size) : m.tiles;
+    tiles.forEach((t, i) => {
       const faceDown = t === null || (m.type === "AN_KONG" && (i === 0 || i === 3));
       const s = tileSprite(tex, faceDown ? null : t, w);
       s.x = x;
@@ -216,7 +219,7 @@ function render(app: Application, tex: Textures, sc: Scene) {
         stage.addChild(flower);
       });
     }
-    if (rel !== 0) drawOpponent(area, tex, p, g, rel, sc.selected, sc.dealVisible);
+    if (rel !== 0) drawOpponent(area, tex, p, g, rel, sc.selected, sc.dealVisible, sc.view.hand_size);
   }
   mem.rivers = sc.view.players.map((p) => p.discards.length);
   drawMyHand(app, mem, stage, tex, sc.view.players[me], sc, g);
@@ -250,7 +253,7 @@ function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures
 }
 
 function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLayout, rel: number,
-  highlight: number | null, dealVisible: number | null) {
+  highlight: number | null, dealVisible: number | null, size = 16) {
   const side = rel !== 2;
   const flowers = side && !g.portrait ? [] : p.flowers;
   const span = side ? g.L : g.topSpan;
@@ -260,7 +263,7 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
   const w = Math.min(side ? g.sideW : g.topW, span / Math.max(1, total));
   const y = (side ? g.playW / 2 : g.cy - g.topY) - w * TILE_H / TILE_W;
   let x = -total * w / 2;
-  x = drawMelds(area, tex, p.melds, x, y, w, highlight) + (p.melds.length ? w * 0.5 : 0);
+  x = drawMelds(area, tex, p.melds, x, y, w, highlight, size) + (p.melds.length ? w * 0.5 : 0);
   const handTiles = (p.hand ?? Array(p.hand_count).fill(null))
     .slice(0, dealVisible === null ? undefined : dealVisible);
   for (const t of handTiles) {
@@ -347,7 +350,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     stage.addChild(new Graphics().roundRect(x - 10, y + h - 6, rowW + 20, 16, 8)
       .fill({ color: COLORS.shadow, alpha: 0.35 }));
     if (last && p.melds.length) {
-      x = drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected) + w * 0.5;
+      x = drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected, sc.view.hand_size) + w * 0.5;
     }
     row.forEach((t, j) => place(t, offset + j));
     offset += row.length;

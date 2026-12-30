@@ -1,5 +1,7 @@
 "use client";
 
+import { chiOrder } from "@/lib/chi";
+
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/Game/Avatar";
@@ -64,8 +66,8 @@ function Roll({ to, from = 0, ms = 700, signed = false }: { to: number; from?: n
 }
 
 /** The winning hand, face down first, then turned over tile by tile. */
-function RevealHand({ hand, winTile, melds }: {
-  hand: number[]; winTile: number | null; melds: { tiles: (number | null)[] }[];
+function RevealHand({ hand, winTile, melds, size }: {
+  hand: number[]; winTile: number | null; melds: import("@/lib/protocol").MeldView[]; size: number;
 }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
@@ -85,7 +87,7 @@ function RevealHand({ hand, winTile, melds }: {
       ))}
       {melds.map((m, i) => (
         <span key={i} className="ml-2 flex gap-[1px]">
-          {m.tiles.map((tile, j) => <TileImage key={j} id={tile} width={26} />)}
+          {(m.type === "CHI" ? chiOrder(m.tiles, m.called, size) : m.tiles).map((tile, j) => <TileImage key={j} id={tile} width={26} />)}
         </span>
       ))}
     </div>
@@ -328,7 +330,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
                 <p className="mt-1 text-mist">{t("{who} 放槍", { who: names[win.loser] })}</p>
               )}
             </div>
-            {stage >= 1 && <RevealHand hand={win.hand ?? []} winTile={win.win_tile ?? null} melds={win.melds} />}
+            {stage >= 1 && <RevealHand hand={win.hand ?? []} winTile={win.win_tile ?? null} melds={win.melds} size={isHk ? 13 : 16} />}
             {stage >= 1 && <FlowerSummary flowers={win.flowers ?? []} />}
             {stage >= 2 && (
               <div className="mt-5 grid gap-4 sm:grid-cols-[1fr_auto]">
