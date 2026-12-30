@@ -11,7 +11,7 @@ import pytest
 fakeredis = pytest.importorskip("fakeredis")
 
 from backend.ws.hub import RoomConfig, RoomManager  # noqa: E402
-from backend.ws.store import RedisStore  # noqa: E402
+from backend.ws.store import DatabaseStore, RedisStore  # noqa: E402
 from backend.ws.view import masked_state  # noqa: E402
 from engine.game import Phase, acting_players, get_legal_actions  # noqa: E402
 
@@ -60,11 +60,12 @@ async def _wait_for_human(room: Any, seat: int) -> None:
     raise AssertionError("human never got a turn")
 
 
-def test_room_survives_a_restart():
+@pytest.mark.parametrize("database", [False, True])
+def test_room_survives_a_restart(client, database):
     server = fakeredis.FakeServer()
 
     async def run() -> None:
-        first = RoomManager(store=make_store(server))
+        first = RoomManager(store=DatabaseStore() if database else make_store(server))
         room = first.create("room1", "PRIVATE", RoomConfig(**FAST, bot_levels=[None, 2, 2, 2]),
                             None, "ABC123")
         ticket_seat = room.join(None, "我")
@@ -83,7 +84,7 @@ def test_room_survives_a_restart():
         hands_before = [list(h) for h in room.game.hands]
         await first.shutdown()
 
-        second = RoomManager(store=make_store(server))
+        second = RoomManager(store=DatabaseStore() if database else make_store(server))
         assert await second.restore() == 1
         back = second.get("room1")
         assert back is not None and back.code == "ABC123" and back.status == "IN_GAME"

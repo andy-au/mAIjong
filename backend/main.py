@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 
@@ -176,7 +176,10 @@ def create_app() -> FastAPI:
     app.include_router(game_ws.router)
 
     @app.get("/healthz")
-    def healthz() -> dict[str, str]:
+    def healthz(response: Response) -> dict[str, str]:
+        revision = os.getenv("RAILWAY_GIT_COMMIT_SHA", "")[:12]
+        if revision and all(c in "0123456789abcdef" for c in revision):
+            response.headers["X-Revision"] = revision
         return {"status": "ok"}
 
     @app.get("/metrics", include_in_schema=False)
