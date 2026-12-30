@@ -2,7 +2,7 @@ import offsets from "./cantonese-offsets.json";
 import { NUMERALS } from "./tiles";
 
 const spokenSuits = ["萬","索","筒"];
-const calls: Record<string,string> = {PON:"碰",CHI:"上",KONG:"槓",HU:"滸",TSUMO:"自摸",FLOWER:"補花",TING:"聽牌"};
+const calls: Record<string,string> = {PON:"碰",CHI:"上",KONG:"槓",HU:"食滸",TSUMO:"自摸",FLOWER:"補花",TING:"聽牌"};
 const honors = ["東風","南風","西風","北風","紅中","發財","白板"];
 const segments: Record<string,number[]> = offsets; // start and duration in the bundled eSpeak NG yue recording
 let enabled: boolean | undefined;
@@ -28,7 +28,7 @@ export function unlockCalls() {
     if (ctx.state !== "running") void ctx.resume().catch(() => {});
     const audio = ctx;
     if (!loading) {
-      loading = fetch("/cantonese-v2.mp3").then(async res => {
+      loading = fetch("/cantonese-v3.mp3").then(async res => {
         if (!res.ok) throw Error("Voice pack unavailable");
         decoded = await audio.decodeAudioData(await res.arrayBuffer());
         return decoded;
@@ -105,8 +105,8 @@ export function announce(kind: string, tile?: number) {
     } catch { /* allow a fresh download on the next gesture */ }
   };
   const root = process.env.NEXT_PUBLIC_CANTONESE_CLIPS;
-  // Device voices may choose the wrong tone for standalone 上 or 滸.
-  // Prefer the verified soeng5 / wu2 clips when Web Audio is ready.
+  // Device voices may choose the wrong tone for 上 or 食滸.
+  // Prefer the verified soeng5 / sik6 wu2 clips when Web Audio is ready.
   const fixedTone = (kind === "CHI" || kind === "HU") && decoded && ctx?.state === "running";
   if (fixedTone || packSelected()) return void fallback();
   const started = () => { if (sequence === id) window.clearTimeout(timer); };

@@ -16,3 +16,4 @@
 - Support one-hand AI delegation, latency status and session awards with immediate manual reclaim
 - Keep Cantonese calls independent of sound effects and retry missing or stalled speech with 41 local eSpeak NG clips
 - Call bamboo tiles 索 and use fixed Cantonese tones for 上 (soeng5) and 滸 (wu2)
+- Announce discard wins as 食滸 (sik6 wu2) while keeping self-draw unchanged
