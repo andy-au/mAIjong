@@ -399,12 +399,13 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
     const app = new Application();
     (async () => {
       const font = await ensureTileFont();
+      if (disposed || !host.current) return;
       fontRef.current = font;
       await app.init({
         resizeTo: host.current!,
         backgroundAlpha: 0,
         antialias: true,
-        resolution: window.devicePixelRatio || 1,
+        resolution: Math.min(2, window.devicePixelRatio || 1),
         autoDensity: true,
       });
       if (disposed) {

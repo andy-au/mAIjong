@@ -20,10 +20,11 @@ export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16) {
   const topSpan = portrait ? W - 28 : W - 2 * (panel + 28);
   const topW = Math.min(32, topSpan / 18, H * .052);
   const topY = portrait ? 64 : 14;
-  const top = portrait ? topY + topW * ratio + (compact ? 48 : 56) : topY + topW * ratio + 9;
+  // The microphone/menu extend down to 56px. Keep both flower strips below them.
+  const top = portrait ? topY + topW * ratio + (compact ? 48 : 56) : Math.max(62, topY + topW * ratio + 9);
   // Short displays put the side racks alongside the top controls.
-  const rail = portrait ? 10 : top < 65 ? 120 : compact ? 82 : 100;
-  const L = Math.max(40, bottom - top);
+  const rail = portrait ? 10 : compact ? 84 : 100;
+  const L = Math.max(40, bottom - top - 4);
   const sideW = Math.min(32, L / 17, W * .049);
   const playW = W - 2 * rail;
   const field = playW - 2 * (sideW * ratio + 9);
@@ -41,7 +42,7 @@ export function seatCorner(rel: number, g: TableLayout) {
   return [
     { x: margin, y: g.H - g.footer / 2 },
     { x: g.W - sideX, y: sideY },
-    { x: g.portrait && g.W >= 350 ? g.cx : margin, y: g.compact ? 30 : 34 },
+    { x: g.portrait && g.W >= 360 ? g.cx : margin, y: g.compact ? 30 : 34 },
     { x: sideX, y: sideY },
   ][rel];
 }

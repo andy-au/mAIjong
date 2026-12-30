@@ -8,3 +8,4 @@
 - Explain each scoring pattern and open hand replays from session history
 - Migrate private room snapshots, verify restart recovery and expose deployed revision
 - Run 100 seeded HK and Taiwan four-bot hands with tile, turn and score checks on branch pushes
+- Reserve space for landscape flowers and test 28 phone and tablet layouts on live tables
