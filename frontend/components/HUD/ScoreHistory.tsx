@@ -1,5 +1,6 @@
 "use client";
 
+import { SessionStats } from "./SessionStats";
 import { apiUrl } from "@/lib/api";
 import type { RoomInfo } from "@/lib/protocol";
 import { windName } from "@/lib/tiles";
@@ -16,6 +17,7 @@ export function ScoreHistory({ room, names }: { room: RoomInfo; names: string[] 
         {t("匯出 CSV")}
       </a>
     </div>
+    <SessionStats history={history} size={room.config.hand_size} />
     {history.length === 0 ? <p className="text-mist">{t("完成第一把後會顯示分數。")}</p> :
       <div className="max-h-64 overflow-auto">
         <table className="w-full min-w-[480px] text-right tabular">

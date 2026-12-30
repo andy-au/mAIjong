@@ -140,6 +140,12 @@ export interface RoomInfo {
 }
 
 export interface ScoreHand {
+  players?: string[];
+  winners?: number[];
+  loser?: number | null;
+  self_draw?: boolean;
+  breakdown?: TaiItem[];
+  dealer_tai?: number;
   hand: number;
   round_wind: number;
   dealer: number;

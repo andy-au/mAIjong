@@ -281,7 +281,7 @@ export default function RoomPage() {
       {showRules && <RoomRules room={room} onClose={() => setShowRules(false)} />}
       {showScores && <div role="dialog" aria-modal="true" aria-label={t("分數明細")}
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setShowScores(false)}>
-        <div className="panel w-full max-w-3xl p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="panel max-h-[90dvh] w-full max-w-3xl overflow-auto p-5" onClick={(e) => e.stopPropagation()}>
           <div className="mb-3 flex justify-end"><button onClick={() => setShowScores(false)} aria-label={t("關閉分數明細")}>✕</button></div>
           <ScoreHistory room={room} names={names} />
         </div>

@@ -109,6 +109,7 @@ class Seat:
     extension_used: bool = False
     hints_used: int = 0
     last_hint_at: float = 0.0
+    player_tag: str = field(default_factory=lambda: secrets.token_hex(6))
 
     @property
     def is_bot(self) -> bool:
@@ -833,6 +834,11 @@ class Room:
             "hand": len(self.score_history) + 1,
             "round_wind": m.round_wind, "dealer": m.dealer,
             "kind": result["kind"], "winner": result.get("winner"),
+            "winners": result.get("winners"), "loser": result.get("loser"),
+            "self_draw": result.get("self_draw", False),
+            "breakdown": result.get("tai_breakdown", []),
+            "dealer_tai": result.get("dealer_tai", 0),
+            "players": [st.player_tag if st else "" for st in self.seats],
             "payments": list(result.get("payments") or [0] * 4),
             "before": list(m.scores), "after": list(self.match.scores),
             "names": [st.name if st else "" for st in self.seats],
@@ -1018,7 +1024,7 @@ class Room:
                            else self.ended_view),
             "status": self.status, "config": asdict(self.config),
             "seats": [None if s is None else {
-                "index": s.index, "user_id": s.user_id, "name": s.name,
+                "index": s.index, "user_id": s.user_id, "name": s.name, "tag": s.player_tag,
                 "bot_level": s.bot_level, "extension_used": s.extension_used,
                 "hints_used": s.hints_used,
             } for s in self.seats],
@@ -1071,9 +1077,11 @@ class Room:
             if raw is None or raw["bot_level"] is not None:
                 if raw is not None and self.seats[raw["index"]] is not None:
                     self.seats[raw["index"]].name = raw["name"]
+                    self.seats[raw["index"]].player_tag = raw.get("tag") or secrets.token_hex(6)
                 continue  # bots were recreated from config.bot_levels
             self.seats[raw["index"]] = Seat(
                 raw["index"], user_id=raw["user_id"], name=raw["name"],
+                player_tag=raw.get("tag") or secrets.token_hex(6),
                 extension_used=raw["extension_used"], hints_used=raw["hints_used"],
                 disconnected_at=now if self.status in ("IN_GAME", "ROUND_END") else None)
         if self.kind == "PRIVATE" and self.host_seat is None:
