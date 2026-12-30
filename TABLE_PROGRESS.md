@@ -22,3 +22,4 @@
 - Recover stalled Cantonese speech and serialize rapid table calls on a single system voice
 - Render optional 2.5D racks, beveled tiles and inlaid felt with shared layout bounds
 - Add table studio preview, device preferences and private room player titles
+- Animate shuffle, packet delivery, tile lift and victory rings with reduced motion support

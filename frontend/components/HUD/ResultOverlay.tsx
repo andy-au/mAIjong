@@ -36,10 +36,13 @@ function Burst({ effect, big }: { effect: string; big: boolean }) {
   }), [fx, big]);
   return (
     <div className="pointer-events-none absolute top-[28%] left-1/2 z-10" aria-hidden="true">
+      <span className="victory-ring" style={{color:fx.colors[0]}}/>
       {parts.map((p, i) => (
         <span key={i} className="absolute animate-burst"
           style={{ width: p.size, height: p.size * (p.round ? 1 : 0.5), background: p.color,
-            borderRadius: p.round ? "50%" : 2, animationDelay: `${p.delay}s`,
+            borderRadius: effect === "sakura" ? "80% 0 80% 0" : p.round ? "50%" : 2,
+            boxShadow: `0 0 8px ${p.color}88`,
+            clipPath: effect === "thunder" ? "polygon(45% 0,98% 0,58% 44%,94% 44%,15% 100%,37% 57%,5% 57%)" : undefined, animationDelay: `${p.delay}s`,
             ["--dx" as string]: p.dx, ["--dy" as string]: p.dy, ["--rot" as string]: p.rot }} />
       ))}
       <span className="absolute -translate-x-1/2 -translate-y-1/2 animate-burst"

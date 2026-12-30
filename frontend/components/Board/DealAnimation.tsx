@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { type TableLayout, relSeat } from "@/lib/tableLayout";
+import { finishes, useTableStyle } from "@/lib/tableStyle";
+import { TILE_BACKS, tileBack } from "@/lib/tilePainter";
 import { useGame } from "@/store/gameStore";
 
 const PIPS: Record<number, number[]> = {
@@ -30,6 +32,8 @@ function packetTarget(rel: number, g: TableLayout): { x: number; y: number } {
 }
 
 export function DealAnimation({ g, names }: { g: TableLayout | null; names: string[] }) {
+  const {depth, back} = useTableStyle();
+  const colors = (depth ? finishes : TILE_BACKS)[back ?? tileBack()];
   const deal = useGame((s) => s.dealAnimation);
   const view = useGame((s) => s.view);
   const [elapsed, setElapsed] = useState(0);
@@ -63,7 +67,19 @@ export function DealAnimation({ g, names }: { g: TableLayout | null; names: stri
   const opener = names[deal.breakSeat] ?? `座位 ${deal.breakSeat + 1}`;
 
   return <div aria-live="polite" className="pointer-events-none absolute inset-0 z-20">
-    {diceStage && <div className="absolute inset-0 bg-black/20" />}
+    {diceStage && <div className="absolute inset-0 bg-black/20">
+      <div aria-hidden="true" className="absolute" style={{left:g.cx,top:g.cy}}>
+        {Array.from({length:24}, (_,i) => {
+          const angle = i * Math.PI / 12;
+          return <span key={i} className="mix-tile absolute" style={{
+            background:`linear-gradient(135deg,${colors})`,
+            "--x": Math.cos(angle) * Math.min(g.playW*.39, 195) + "px",
+            "--y": Math.sin(angle) * Math.min(g.L*.45, 120) + "px",
+            "--spin": (i%2 ? 1 : -1) * (80 + i*5) + "deg", animationDelay:i%4*35+"ms",
+          } as React.CSSProperties}/>;
+        })}
+      </div>
+    </div>}
     <div className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-3"
       style={{ left: g.cx, top: diceStage ? g.cy : g.cy - g.L * 0.26 }}>
       <div className="flex gap-3" aria-label={`骰子 ${deal.dice.join("、")}，共 ${deal.dice.reduce((a, b) => a + b, 0)} 點`}>
@@ -80,7 +96,7 @@ export function DealAnimation({ g, names }: { g: TableLayout | null; names: stri
           ["--from-x" as string]: `${source.x - target.x}px`,
           ["--from-y" as string]: `${source.y - target.y}px` }} aria-hidden="true">
         {Array.from({ length: packetSize }, (_, i) => <span key={i}
-          className="h-7 w-4 rounded-[3px] border border-[#d3fff0] bg-[#11946e] shadow-[0_3px_0_#064c3b]" />)}
+          className="mix-tile" style={{background:`linear-gradient(135deg,${colors})`}} />)}
       </div>;
     })}
   </div>;

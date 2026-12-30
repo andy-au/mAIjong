@@ -137,11 +137,12 @@ function tweenIn(app: Application, mem: Memory, s: Sprite, from: { dx: number; d
     }
     t = Math.min(1, t + ticker.deltaMS / ms);
     const e = 1 - (1 - t) ** 3;
-    const k = k0 + (1 - k0) * e;
+    const lift = Math.sin(Math.PI * t);
+    const k = k0 + (1 - k0) * e + lift * .09;
     s.width = w * k;
     s.height = h * k;
     s.x = toX + from.dx * (1 - e) - (w * k - w) / 2;
-    s.y = toY + from.dy * (1 - e) - (h * k - h) / 2;
+    s.y = toY + from.dy * (1 - e) - (h * k - h) / 2 - Math.min(18, h * .3) * lift;
     s.alpha = Math.min(1, 0.3 + e);
     if (t >= 1) app.ticker.remove(step);
   };
@@ -293,7 +294,7 @@ function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures
       outline(area, s, COLORS.cyan);
     }
     // fly in from the player's hand
-    if (newest && isNew) tweenIn(app, mem, s, { dx: -s.x, dy: (side ? g.playW : g.L) * .46 - s.y, scale: 1.35 }, 260);
+    if (newest && isNew) tweenIn(app, mem, s, { dx: -s.x, dy: (side ? g.playW : g.L) * .46 - s.y, scale: 1.22 }, 310);
   });
 }
 
@@ -385,7 +386,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
         sc.onTile(t);
       });
     }
-    if (i === "drawn" && justDrew) tweenIn(app, mem, s, { dx: w * 1.2, dy: lowerRow ? 0 : -h * 0.3 }, 200);
+    if (i === "drawn" && justDrew) tweenIn(app, mem, s, { dx: w * 1.2, dy: lowerRow ? 0 : -h * 0.3, scale: .84 }, 245);
     x += w;
   };
   let offset = 0;

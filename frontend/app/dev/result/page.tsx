@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { ResultOverlay } from "@/components/HUD/ResultOverlay";
 import type { WinPayload } from "@/lib/protocol";
 import { useAccount } from "@/store/accountStore";
+import { restoreStyle } from "@/lib/tableStyle";
 import { useGame } from "@/store/gameStore";
 
 const NAMES = ["麥醬玩家", "電腦二號", "電腦三號", "電腦四號"];
@@ -21,6 +22,7 @@ const WIN: WinPayload = {
 /** Preview of the end-of-hand sequence (docs design §11); `?draw` shows an exhaustive draw. */
 export default function ResultPreview() {
   useEffect(() => {
+    restoreStyle();
     const draw = new URLSearchParams(window.location.search).has("draw");
     useGame.setState({
       seat: 0, gameEnd: null, nextHandAt: Date.now() + 15000,
