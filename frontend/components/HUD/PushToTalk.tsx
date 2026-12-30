@@ -4,95 +4,115 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff } from "lucide-react";
 import { useGame } from "@/store/gameStore";
 
-const CHUNK_MS = 1000;
-const MAX_BYTES = 100000;
+import { listen, wavPacket } from "@/lib/tableVoice";
 
-/** Open-table voice chat: one-tap mute/unmute, with bounded relayed clips. */
 export function PushToTalk({ compact = false }: { compact?: boolean }) {
-  const sendVoice = useGame((s) => s.sendVoice);
   const [active, setActive] = useState(false);
-  const [muted, setMuted] = useState(false);
   const [error, setError] = useState("");
-  const recorder = useRef<MediaRecorder | null>(null);
+  const [blocked, setBlocked] = useState(false);
+  const context = useRef<AudioContext | null>(null);
   const stream = useRef<MediaStream | null>(null);
-  const activeRef = useRef(false);
-  const mime = useRef("audio/webm");
-
-  const sendChunk = useCallback((blob: Blob) => {
-    if (!blob.size || blob.size > MAX_BYTES) return;
-    void new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-      reader.onerror = () => reject(new Error("read failed"));
-      reader.readAsDataURL(blob);
-    }).then((data) => {
-      if (data) sendVoice(data, mime.current, CHUNK_MS);
-    }).catch(() => undefined);
-  }, [sendVoice]);
+  const capture = useRef<AudioWorkletNode | null>(null);
+  const generation = useRef(0);
 
   const stop = useCallback(() => {
-    if (recorder.current?.state === "recording") recorder.current.stop();
-    recorder.current = null;
-    stream.current?.getTracks().forEach((track) => track.stop());
+    generation.current++;
+    if (capture.current) {
+      capture.current.port.onmessage = null;
+      capture.current.port.close();
+      capture.current.disconnect();
+      capture.current = null;
+    }
+    stream.current?.getTracks().forEach(track => track.stop());
     stream.current = null;
-    activeRef.current = false;
-    setActive(false);
   }, []);
 
   const start = useCallback(async () => {
-    if (activeRef.current) return;
+    const ctx = context.current;
+    if (!ctx) return;
+    const id = ++generation.current;
     setError("");
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setError("此瀏覽器不支援語音通話");
-      return;
-    }
+    setActive(true);
     try {
-      const media = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const supported = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"]
-        .find((type) => MediaRecorder.isTypeSupported(type));
-      mime.current = supported?.split(";")[0] ?? "audio/webm";
-      const rec = new MediaRecorder(media, {
-        ...(supported ? { mimeType: supported } : {}),
-        audioBitsPerSecond: 48000,
+      const media = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
-      rec.ondataavailable = (event) => sendChunk(event.data);
-      rec.onstop = () => {
-        media.getTracks().forEach((track) => track.stop());
-        if (stream.current === media) stream.current = null;
-      };
+      if (id !== generation.current) {
+        media.getTracks().forEach(track => track.stop());
+        return;
+      }
       stream.current = media;
-      recorder.current = rec;
-      rec.start(CHUNK_MS);
-      activeRef.current = true;
-      setActive(true);
-      setMuted(false);
+      media.getAudioTracks()[0].onended = () => {
+        if (id !== generation.current) return;
+        stop();
+        setActive(false);
+        useGame.getState().sender?.({ type: "VOICE_MUTE", payload: {} });
+      };
+      void ctx.resume().catch(() => setBlocked(true));
+      await ctx.audioWorklet.addModule("/table-voice.js");
+      if (id !== generation.current) return;
+      const node = new AudioWorkletNode(ctx, "table-voice", { numberOfOutputs: 0 });
+      capture.current = node;
+      node.port.onmessage = ({ data }) => {
+        if (id === generation.current && media.active && ctx.state === "running") {
+          useGame.getState().sendVoice(wavPacket(data), "audio/wav", 200);
+        }
+      };
+      ctx.createMediaStreamSource(media).connect(node);
     } catch {
+      if (id !== generation.current) return;
+      stop();
+      setActive(false);
       setError("無法使用咪高峰，請檢查瀏覽器權限");
     }
-  }, [sendChunk]);
+  }, [stop]);
+
+  const unlock = useCallback(() => {
+    const ctx = context.current;
+    if (ctx && ctx.state !== "running") void ctx.resume().catch(() => setBlocked(true));
+  }, []);
 
   useEffect(() => {
-    // Request permission on table entry. Privacy modes that require a gesture
-    // leave a one-tap retry button instead of blocking the table.
+    if (!window.AudioContext) { setError("此瀏覽器不支援語音"); return; }
+    const ctx = new AudioContext();
+    context.current = ctx;
+    const detach = listen(ctx, liveSeat => useGame.setState({ liveSeat }));
+    ctx.onstatechange = () => {
+      setBlocked(ctx.state !== "running");
+      if (ctx.state !== "running") useGame.setState({ liveSeat: null });
+    };
+    setBlocked(ctx.state !== "running");
+    document.addEventListener("click", unlock);
+    document.addEventListener("touchend", unlock);
     void start();
-    return () => stop();
-  }, [start, stop]);
+    return () => {
+      document.removeEventListener("click", unlock);
+      document.removeEventListener("touchend", unlock);
+      stop();
+      detach();
+      context.current = null;
+      ctx.onstatechange = null;
+      void ctx.close();
+    };
+  }, [start, stop, unlock]);
 
   const toggleMute = () => {
-    if (!active) { void start(); return; }
-    const next = !muted;
-    stream.current?.getAudioTracks().forEach((track) => { track.enabled = !next; });
-    setMuted(next);
+    if (!active) { unlock(); void start(); return; }
+    stop();
+    setActive(false);
+    useGame.getState().sender?.({ type: "VOICE_MUTE", payload: {} });
   };
 
   return <div className="relative shrink-0">
+    {blocked && <button type="button" onClick={unlock}
+      className="absolute right-full mr-1 whitespace-nowrap rounded-lg bg-felt-deep p-2 text-xs text-gold">點按開啟語音</button>}
     <button type="button" onClick={toggleMute}
       className={`touch-none rounded-lg border text-sm ${compact ? "table-top-button h-11 w-11 justify-center" : "px-2 py-1.5"} ${
-        error ? "border-red-400 text-red-300" : muted || !active ? "border-white/30 text-mist" : "border-red-400 bg-red-600 text-white"}`}
-      aria-label={active ? (muted ? "開啟咪高峰" : "關閉咪高峰") : "開啟咪高峰"}
-      title={error || (active ? (muted ? "開啟咪高峰" : "關閉咪高峰") : "開啟咪高峰")}>
-      {compact ? (muted || !active ? <MicOff size={22} aria-hidden="true" /> : <Mic size={22} className="animate-pulse" aria-hidden="true" />)
-        : (muted || !active ? "🎙 已靜音" : "🎙 通話中")}
+        error ? "border-red-400 text-red-300" : !active ? "border-white/30 text-mist" : "border-red-400 bg-red-600 text-white"}`}
+      aria-label={active ? "關閉咪高峰" : "開啟咪高峰"}
+      title={error || (active ? "關閉咪高峰" : "開啟咪高峰")}>
+      {compact ? (!active ? <MicOff size={22} aria-hidden="true" /> : <Mic size={22} className="animate-pulse" aria-hidden="true" />)
+        : (!active ? "🎙 已靜音" : "🎙 通話中")}
     </button>
     {error && !compact && <p role="alert" className="absolute right-0 top-12 z-40 w-52 rounded bg-felt-deep p-2 text-xs text-red-300">{error}</p>}
   </div>;

@@ -1,3 +1,4 @@
+import { liveVoice } from "@/lib/tableVoice";
 import { create } from "zustand";
 import type { Action, GameView, RoomInfo, ScenarioResult, ServerMessage, WinPayload } from "@/lib/protocol";
 import { localName, translate } from "@/lib/i18n";
@@ -74,6 +75,7 @@ interface GameState {
   log: string[];
   chat: ChatLine[];
   seatDraw: { names: string[]; dealer: number; at: number } | null;
+  liveSeat: number | null;
   voicePlayingSeat: number | null;
   win: WinPayload | null;
   drawn: boolean;
@@ -169,6 +171,7 @@ const initial = {
   log: [],
   chat: [],
   seatDraw: null,
+  liveSeat: null,
   voicePlayingSeat: null,
   win: null,
   drawn: false,
@@ -303,8 +306,12 @@ export const useGame = create<GameState>((set, get) => ({
       case "CHAT":
         set({ chat: [...get().chat.slice(-100), { seat: p.seat as number, message: p.message as string, at: Date.now() }] });
         break;
+      case "VOICE_MUTE":
+        liveVoice.dispatchEvent(new CustomEvent("packet", { detail: { seat: p.seat } }));
+        break;
       case "VOICE":
         if (typeof p.data === "string" && typeof p.mime === "string") {
+          if (p.seat !== get().seat) liveVoice.dispatchEvent(new CustomEvent("packet", { detail: p }));
           set({ chat: [...get().chat.slice(-30), { seat: p.seat as number, message: "", audio: p.data, mime: p.mime, at: Date.now() }] });
         }
         break;

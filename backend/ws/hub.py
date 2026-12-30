@@ -456,11 +456,13 @@ class Room:
                 text = clean_text(str(payload.get("message", "")))
                 if text:
                     await self._broadcast("CHAT", {"seat": seat, "message": text})
+            elif kind == "VOICE_MUTE":
+                await self._broadcast("VOICE_MUTE", {"seat": seat})
             elif kind == "VOICE":
                 data = payload.get("data")
                 mime = payload.get("mime")
                 duration = payload.get("duration_ms")
-                if (mime in {"audio/webm", "audio/mp4", "audio/ogg"}
+                if (mime in {"audio/webm", "audio/mp4", "audio/ogg", "audio/wav"}
                         and isinstance(data, str) and len(data) <= 140000
                         and isinstance(duration, int) and 0 < duration <= 12000):
                     try:
