@@ -1,3 +1,4 @@
+import { announce } from "@/lib/cantonese";
 import { liveVoice } from "@/lib/tableVoice";
 import { create } from "zustand";
 import type { Action, GameView, RoomInfo, ScenarioResult, ServerMessage, WinPayload } from "@/lib/protocol";
@@ -283,10 +284,12 @@ export const useGame = create<GameState>((set, get) => ({
         const ev = p.event as Record<string, unknown>;
         const line = eventLine(ev, names);
         if (line) set({ log: [...get().log.slice(-60), line] });
+        if (get().seat !== null && !get().dealAnimation) announce(String(ev.type), ev.tile as number);
         effectFor(ev, get, set);
         break;
       }
       case "WIN_DECLARED":
+        if (!get().win && get().seat !== null) announce(p.self_draw ? "TSUMO" : "HU");
         set({ win: p as unknown as WinPayload, legal: [], deadline: null, waits: {} });
         break;
       case "ROUND_DRAW":

@@ -3,3 +3,4 @@
 - Connect seated players with WebRTC audio, per-seat volume and relay fallback
 - Add on-device room QR codes and WhatsApp invites in lobby and play
 - Show live public tiles to waiting guests until they take over an AI seat
+- Offer opt-in Cantonese announcements and optional recorded voice packs

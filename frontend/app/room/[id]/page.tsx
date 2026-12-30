@@ -3,6 +3,7 @@ import { Invite } from "@/components/HUD/Invite";
 
 import { useTableScreen } from "@/components/Pwa/TableScreen";
 import { volume, setVolume } from "@/lib/tableVoice";
+import { announce, callsEnabled, stopCalls } from "@/lib/cantonese";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
@@ -91,7 +92,7 @@ export default function RoomPage() {
     useGame.getState().reset();
     const sock = new GameSocket(id, ticket?.token ?? null);
     sock.connect();
-    return () => sock.close();
+    return () => { sock.close(); stopCalls(); };
   }, [id, ticket, pendingJoin]);
 
   useEffect(() => {
@@ -237,6 +238,13 @@ export default function RoomPage() {
                   className="w-full accent-amber-400" onChange={e=>setVolume(i,e.target.valueAsNumber)} />
               </label>)}
               {room.type === "PRIVATE" && <Invite room={room} />}
+              <label className="flex items-center justify-between px-1 py-2 text-sm">廣東話報牌
+                <input type="checkbox" defaultChecked={callsEnabled()} className="size-5 accent-amber-400"
+                  onChange={e => {
+                    localStorage.setItem("quelong.calls",e.target.checked ? "on" : "off");
+                    if (e.target.checked) announce("DISCARD",0); else stopCalls();
+                  }}/>
+              </label>
               {screenControls}
               <Link href="/" aria-label={t("回大廳")} className="table-top-button w-full justify-start px-3">回大廳</Link>
               <div className="flex items-center justify-between px-1 text-sm text-ivory"><span>語言</span><LocaleToggle /></div>
