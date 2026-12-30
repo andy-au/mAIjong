@@ -63,6 +63,7 @@ type Status = "idle" | "connecting" | "open" | "reconnecting" | "closed";
 
 interface GameState {
   status: Status;
+  latency: number | null;
   room: RoomInfo | null;
   seat: number | null;
   view: GameView | null;
@@ -162,6 +163,7 @@ function effectFor(ev: Record<string, unknown>, get: () => GameState,
 
 const initial = {
   status: "idle" as Status,
+  latency: null,
   room: null,
   seat: null,
   view: null,
@@ -246,8 +248,12 @@ export const useGame = create<GameState>((set, get) => ({
       case "HAND_SAVED":
         set({ savedGameId: String(p.game_id) });
         break;
-      case "ROOM_STATE":
-        set({ room: p as unknown as RoomInfo });
+      case "ROOM_STATE": {
+        const room = p as unknown as RoomInfo;
+        const me = get().seat;
+        const inactive = room.paused || (me !== null && room.seats[me]?.taken_over);
+        set({room, ...(inactive ? {legal:[], selected:null, deadline:null, waits:{}} : {})});
+      }
         break;
       case "GAME_START":
       case "NEXT_ROUND": {

@@ -173,3 +173,21 @@ def test_host_edits_waiting_room_and_disbands():
         await room.close()
 
     asyncio.run(run())
+
+
+def test_voluntary_autoplay_cancels_queued_bot_when_reclaimed():
+    async def run():
+        room = Room("r", "ABC123", "PRIVATE", RoomConfig(bot_delay=30), None)
+        room.join(None, "host")
+        await room.connect(0, Socket())
+        await room.start()
+        me = room.seats[room.seat_alias[0]]
+        await room.handle(0, {"type": "AUTOPLAY", "payload": {"enabled": True}})
+        assert me.taken_over and me.agent
+        version = room.version
+        await room.handle(0, {"type": "AUTOPLAY", "payload": {"enabled": False}})
+        await room._auto_move(me.index, version, 0, False)
+        assert not room.actions and not me.taken_over
+        await room.close()
+
+    asyncio.run(run())

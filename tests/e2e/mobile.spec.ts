@@ -43,6 +43,10 @@ for (const hand_size of [13,16]) test(`rotate live ${hand_size}-tile table`, asy
   const mode = page.getByRole("checkbox",{name:"單擊出牌"});
   await expect(mode).not.toBeChecked();
   await mode.check();
+  await page.getByRole("button",{name:"本把 AI 代打"}).click();
+  await page.getByRole("button",{name:"接回手牌"}).click();
+  await page.getByLabel("牌桌選單").click();
+  await expect(mode).toBeChecked();
   await page.getByRole("button",{name:"房主管理"}).click();
   await page.getByRole("button",{name:"暫停牌局"}).click();
   await expect(page.getByText("牌局暫停")).toBeVisible();

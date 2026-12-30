@@ -144,6 +144,7 @@ export interface RoomInfo {
 export interface ScoreHand {
   players?: string[];
   winners?: number[];
+  winning_values?: {seat:number; value:number}[];
   loser?: number | null;
   self_draw?: boolean;
   breakdown?: TaiItem[];

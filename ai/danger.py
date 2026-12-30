@@ -47,7 +47,7 @@ def _sequence_possible(tile: int, seen: list[int]) -> bool:
     if not tiles.is_number(tile):
         return False
     rank = tiles.rank_of(tile)
-    return any(1 <= rank + a and rank + b <= 9 and seen[tile + a] < 4 and seen[tile + b] < 4
+    return any(rank + a >= 1 and rank + b <= 9 and seen[tile + a] < 4 and seen[tile + b] < 4
                for a, b in ((-2, -1), (-1, 1), (1, 2)))
 
 

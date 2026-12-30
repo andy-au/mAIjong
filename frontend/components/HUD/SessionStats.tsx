@@ -29,6 +29,14 @@ export function SessionStats({history,size}:{history:ScoreHand[];size:number}) {
   const rows = summarize(history);
   const graph = (i:number, j:number) => 300*i/history.length + "," + (38-34*j/max);
   const max = Math.max(1,...rows.flatMap(r=>r.points.map(Math.abs)));
+  const leaders = (field: "net" | "self" | "loss") => {
+    const best = Math.max(0,...rows.map(r => r[field]));
+    return best ? rows.filter(r => r[field] === best).map(r => r.name).join("、") + " · " + best : "—";
+  };
+  const values = history.flatMap(h => (h.winning_values ?? []).map(v => ({
+    value:v.value, name:h.names[v.seat], hand:h.hand,
+  })));
+  const peak = values.sort((a,b) => b.value-a.value)[0];
   const share = async () => {
     const canvas = document.createElement("canvas");
     canvas.width=960; canvas.height=510+rows.length*80;
@@ -61,6 +69,13 @@ export function SessionStats({history,size}:{history:ScoreHand[];size:number}) {
   };
   return <details className="mb-3 rounded-lg bg-black/20 p-3">
     <summary className="cursor-pointer font-bold text-gold">全場戰績 · {history.length} 把</summary>
+    <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+      {[["大贏家",leaders("net")],["自摸王",leaders("self")],["放槍王",leaders("loss")],
+        [size === 13 ? "最高番數" : "最高台數",peak ? peak.name+" · "+peak.value+"（第 "+peak.hand+" 把）" : "—"]]
+        .map(([label,value]) => <div key={label} className="rounded-lg bg-white/5 p-2">
+          <dt className="mb-1 text-mist">{label}</dt><dd className="break-words font-bold text-ivory">{value}</dd>
+        </div>)}
+    </dl>
     <table className="my-3 w-full text-right text-xs tabular"><thead><tr><th className="text-left">玩家</th><th>糊牌</th><th>自摸</th><th>放槍</th><th>淨分</th></tr></thead>
       <tbody>{rows.map((r,i)=><tr key={i} style={{color:colors[i%colors.length]}}>
         <td className="max-w-24 truncate py-1 text-left">{r.name}</td><td>{r.wins}</td><td>{r.self}</td><td>{r.loss}</td><td>{signed(r.net)}</td>

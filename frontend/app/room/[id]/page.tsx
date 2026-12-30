@@ -71,6 +71,12 @@ export default function RoomPage() {
   }, [handOver, played]);
   const seat = useGame((s) => s.seat);
   const error = useGame((s) => s.error);
+  const latency = useGame(s => s.latency);
+  const auto = seat !== null && room?.seats[seat]?.taken_over;
+  const toggleAuto = () => {
+    useGame.getState().sender?.({type:"AUTOPLAY",payload:{enabled:!auto}});
+    setShowMenu(false);
+  };
   const declareBao = useGame((s) => s.declareBao);
   const t = useT();
   const [tableRef, layout] = useTableLayout(room?.config.hand_size ?? 16);
@@ -243,6 +249,14 @@ export default function RoomPage() {
                   className="w-full accent-amber-400" onChange={e=>setVolume(i,e.target.valueAsNumber)} />
               </label>)}
               <HostControls />
+              {room.type === "PRIVATE" && room.status === "IN_GAME" &&
+                <button className="table-top-button px-2" onClick={toggleAuto}>{auto ? "接回手牌" : "本把 AI 代打"}</button>}
+              <div className="rounded-lg bg-black/20 p-2 text-xs text-mist">
+                {latency !== null && <div className="mb-1 text-gold">連線延遲 {latency} ms</div>}
+                {room.seats.map((s,i) => s && i !== seat && !s.is_bot &&
+                  <div className="flex gap-1" key={i}><span className="flex-1 truncate">{names[i]}</span>
+                    <span>{s.taken_over ? "代打" : s.connected ? "在線" : "離線"}</span></div>)}
+              </div>
               {room.type === "PRIVATE" && <Invite room={room} />}
               <label className="flex items-center justify-between px-1 py-2 text-sm">廣東話報牌
                 <input type="checkbox" defaultChecked={callsEnabled()} className="size-5 accent-amber-400"
@@ -278,6 +292,7 @@ export default function RoomPage() {
           <TableAnnouncer />
           <div className="table-dock absolute right-3 z-10 flex h-14 items-center gap-2 overflow-x-auto"
             style={{ bottom: dock?.bottom, left: dock?.left }}>
+            {auto && room.status === "IN_GAME" && <button className="ml-auto rounded-xl bg-gold px-3 py-2 font-bold text-felt-deep" onClick={toggleAuto}>接回手牌</button>}
             <ReadyWaits />
             <div className="table-actions ml-auto shrink-0"><ActionBar /></div>
           </div>

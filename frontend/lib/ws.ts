@@ -7,6 +7,11 @@ export class GameSocket {
   private ws: WebSocket | null = null;
   private closed = false;
   private lastMessage = 0;
+  private sentAt = 0;
+  private measure() {
+    this.sentAt = performance.now();
+    this.send({ type: "PING" });
+  }
   private retries = 0;
   private ping: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -44,9 +49,10 @@ export class GameSocket {
       this.retries = 0;
       useGame.getState().setStatus("open");
       useGame.getState().setSender((m) => this.send(m));
+      if (this.token) this.measure();
       this.ping = setInterval(() => {
         if (Date.now() - this.lastMessage > 35000) ws.close();
-        else this.send({ type: "PING" });
+        else if (this.token) this.measure();
       }, 15000);
     };
     ws.onmessage = (e) => {
@@ -60,6 +66,10 @@ export class GameSocket {
       }
       const handle = useGame.getState().handle;
       for (const msg of unpackFrame(frame)) {
+        if (msg.type === "PONG" && this.sentAt) {
+          useGame.setState({latency:Math.round(performance.now()-this.sentAt)});
+          this.sentAt = 0;
+        }
         handle(msg);
         if (msg.type === "REMOVED" || (msg.type === "ROOM_STATE" && msg.payload.disbanded)) {
           this.retire();

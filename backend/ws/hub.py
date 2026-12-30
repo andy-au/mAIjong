@@ -332,8 +332,7 @@ class Room:
             else:
                 st = self.seats[seat]
                 assert st is not None
-                if not st.sockets:  # the seat just came online: show it to everyone already here
-                    await self._broadcast("ROOM_STATE", self.public())
+                newly_online = not st.sockets
                 st.sockets.append(ws)
                 first_join = any(r["seat"] == seat for r in self.pending_joins)
                 self.pending_joins = [r for r in self.pending_joins if r["seat"] != seat]
@@ -342,12 +341,19 @@ class Room:
                 window = get_settings().reconnect_window_sec
                 if since is not None and st.taken_over and time.time() - since <= window:
                     st.taken_over = False
+                    if self.status == "IN_GAME":
+                        self.version += 1
+                        self._schedule_actors()
                     if self.status == "ROUND_END":
                         self.result_confirmed.discard(seat)
                         await self._broadcast("RESULT_CONFIRMATIONS", self._result_wait())
                 st.disconnected_at = None
                 await self._send(ws, "JOINED", {"seat": seat, "room_code": self.code,
                                                 "room": self.public()})
+                if newly_online:
+                    for peer, _ in self._audience():
+                        if peer is not ws:
+                            await self._send(peer, "ROOM_STATE", self.public())
                 if reconnect:
                     await self._broadcast("PLAYER_RECONNECTED", {"seat": seat})
             await self._sync_one(seat, ws)
@@ -488,7 +494,8 @@ class Room:
         await self._broadcast("ROOM_STATE", self.public())
         if not paused and self.game:
             for p in acting_players(self.game):
-                await self._send_seat(p, "ACTION_REQUEST", self._request(p))
+                if (player := self.seats[p]) and not player.bot_controlled:
+                    await self._send_seat(p, "ACTION_REQUEST", self._request(p))
 
     async def _host_control(self, seat: int, payload: dict[str, Any]) -> None:
         if self.kind != "PRIVATE" or seat != self.host_seat or self.status == "GAME_END":
@@ -552,7 +559,8 @@ class Room:
     async def handle(self, seat: int, msg: dict[str, Any], source: Socket | None = None) -> None:
         ticket = seat
         seat = self.seat_alias[ticket]
-        if self.disbanded:
+        owner = self.seats[seat]
+        if self.disbanded or (source and (not owner or source not in owner.sockets)):
             return
         kind = msg.get("type")
         payload = msg.get("payload")
@@ -569,6 +577,23 @@ class Room:
             seat = self.seat_alias[ticket]
             current = self.seats[seat]
             if self.disbanded or (source and (not current or source not in current.sockets)):
+                return
+            if (kind == "AUTOPLAY" and self.kind == "PRIVATE" and current
+                    and not current.is_bot and self.status == "IN_GAME" and not self.paused):
+                enabled = payload.get("enabled")
+                if type(enabled) is not bool or current.taken_over == enabled:
+                    return
+                current.taken_over = enabled
+                if enabled and current.agent is None:
+                    current.agent = create_agent(get_settings().default_bot_level,
+                                                 hand_size=self.config.hand_size)
+                self.version += 1
+                self._schedule_actors()
+                await self._broadcast("ROOM_STATE", self.public())
+                if not enabled and self.game and seat in acting_players(self.game):
+                    await self._send_seat(seat, "ACTION_REQUEST", self._request(seat))
+                return
+            if current and current.taken_over and kind in ("ACTION", "BAO", "EXTEND_TIME"):
                 return
             if kind == "HOST_CONTROL":
                 await self._host_control(seat, payload)
@@ -606,7 +631,8 @@ class Room:
                             if isinstance(direct, list) and (target == seat or target in direct):
                                 continue
                             await self._send_seat(target, "VOICE", {"seat": seat, "data": data,
-                                                                   "mime": mime, "duration_ms": duration})
+                                                                   "mime": mime,
+                                                                   "duration_ms": duration})
             elif kind == "ACTION":
                 await self._human_action(seat, payload)
             elif kind == "EXTEND_TIME":
@@ -927,6 +953,10 @@ class Room:
                 log.exception("failed to save hand %s", g.game_id)
             else:  # the result screen links to the replay only once it can be opened
                 await self._broadcast("HAND_SAVED", {"game_id": g.game_id})
+        # Voluntary autoplay lasts one hand. Disconnected seats retain their stand-in.
+        for player in self.seats:
+            if player and player.sockets:
+                player.taken_over = False
         self.match = finish_hand(m, g)
         self.score_history.append({
             "hand": len(self.score_history) + 1,
@@ -935,6 +965,11 @@ class Room:
             "winners": result.get("winners"), "loser": result.get("loser"),
             "self_draw": result.get("self_draw", False),
             "breakdown": result.get("tai_breakdown", []),
+            "winning_values": [
+                {"seat": win["winner"],
+                 "value": max(win.get("tai_by_payer", {}).values(), default=0)}
+                for win in (result.get("wins") or [result]) if win.get("winner") is not None
+            ],
             "dealer_tai": result.get("dealer_tai", 0),
             "players": [st.player_tag if st else "" for st in self.seats],
             "payments": list(result.get("payments") or [0] * 4),
@@ -1239,7 +1274,9 @@ class Room:
             await self._send(t, "ROOM_STATE", self.public())
             if self.game is not None:
                 await self._send(t, "STATE_UPDATE", masked_state(self.game, seat))
-                if seat is not None and seat in acting_players(self.game):
+                if (seat is not None and seat in acting_players(self.game)
+                        and not self.paused and (actor := self.seats[seat])
+                        and not actor.bot_controlled):
                     await self._send(t, "ACTION_REQUEST", self._request(seat))
             elif self.ended_view is not None:
                 await self._send(t, "STATE_UPDATE", {**self.ended_view, "you": seat})
