@@ -47,7 +47,9 @@ def verify_records(records: list[dict[str, Any]]) -> None:
     must match what was saved. Raises ReplayError on any difference."""
     meta, actions = _header(records)
     s = _start(meta)
-    for seat, aid in actions:
+    for index, (seat, aid) in enumerate(actions):
+        if index == len(actions) - 1:
+            s.bao.update({int(k): v for k,v in meta.get("bao", {}).items()})
         s, _ = apply_action(s, seat, decode_action(aid))
     if s.result != meta["result"]:
         raise ReplayError("replay diverged from the stored result")
@@ -66,6 +68,8 @@ def build_frames(records: list[dict[str, Any]]) -> dict[str, Any]:
     for i, (seat, aid) in enumerate(actions, start=1):
         seq = len(s.events)
         action = decode_action(aid)
+        if i == len(actions):
+            s.bao.update({int(k): v for k,v in meta.get("bao", {}).items()})
         s, events = apply_action(s, seat, action)
         frames.append({
             "index": i,

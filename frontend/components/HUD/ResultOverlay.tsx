@@ -1,4 +1,5 @@
 "use client";
+import { PatternDetail } from "./PatternDetail";
 
 import { chiOrder } from "@/lib/chi";
 
@@ -10,7 +11,7 @@ import { GameButton } from "@/components/Game/GameButton";
 import { ProgressBar } from "@/components/Game/ProgressBar";
 import { TileImage } from "@/components/Hand/TileImage";
 import { WIN_EFFECTS } from "@/lib/cosmetics";
-import { splitLevel, taiName, useT } from "@/lib/i18n";
+import { splitLevel, useT } from "@/lib/i18n";
 import { sfx } from "@/lib/sfx";
 import { useAccount } from "@/store/accountStore";
 import { useGame } from "@/store/gameStore";
@@ -336,10 +337,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
               <div className="mt-5 grid gap-4 sm:grid-cols-[1fr_auto]">
                 <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
                   {items.slice(0, shownTai).map((it, i) => (
-                    <li key={i} className="flex animate-pop-in justify-between rounded-lg bg-black/20 px-3 py-1">
-                      <span>{taiName(it.id, it.name)}</span>
-                      <span className="tabular font-black text-gold">{t(isHk ? "{n} 番" : "{n} 台", { n: it.tai })}</span>
-                    </li>
+                    <li key={i} className="animate-pop-in"><PatternDetail item={it} /></li>
                   ))}
                   {stage >= 3 && !!win.dealer_tai && (
                     <li className="flex animate-pop-in justify-between rounded-lg bg-black/20 px-3 py-1 text-mist">

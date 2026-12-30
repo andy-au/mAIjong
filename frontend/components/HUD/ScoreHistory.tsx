@@ -1,6 +1,8 @@
 "use client";
+import { PatternDetail } from "./PatternDetail";
 
 import { SessionStats } from "./SessionStats";
+import { Fragment } from "react";
 import { apiUrl } from "@/lib/api";
 import type { RoomInfo } from "@/lib/protocol";
 import { windName } from "@/lib/tiles";
@@ -25,7 +27,7 @@ export function ScoreHistory({ room, names }: { room: RoomInfo; names: string[] 
             <tr><th className="px-2 py-1 text-left">{t("局")}</th>{names.map((_, i) => <th key={i} className="px-2 py-1">{t("座位 {n}", { n: i + 1 })}</th>)}</tr>
           </thead>
           <tbody>
-            {history.map((hand) => <tr key={hand.game_id} className="border-t border-white/10">
+            {history.map((hand) => <Fragment key={hand.game_id}><tr className="border-t border-white/10">
               <th className="px-2 py-2 text-left font-bold">{t("{wind}風圈・第 {n} 手", { wind: windName(hand.round_wind), n: hand.hand })}</th>
               {hand.payments.map((change, seat) => <td key={seat} className="px-2 py-2">
                 <span className="block text-xs text-ivory">{hand.names?.[seat] ?? names[seat]}</span>
@@ -34,7 +36,15 @@ export function ScoreHistory({ room, names }: { room: RoomInfo; names: string[] 
                 </span>
                 <span className="block text-xs text-mist">{hand.after[seat]}</span>
               </td>)}
-            </tr>)}
+            </tr>
+            <tr><td colSpan={5} className="pb-2 text-left">
+              <a className="float-right rounded border border-gold/50 px-2 text-gold" target="_blank" rel="noreferrer" href={`/replay/${hand.game_id}`}>逐步回放 ↗</a>
+              {hand.winner === null ? "流局" : <details>
+                <summary className="cursor-pointer text-jade">{hand.names[hand.winner]} {hand.self_draw ? "自摸" : "胡牌"} {hand.loser != null && `· ${hand.names[hand.loser]} 放槍`} · 計分明細</summary>
+                <div className="mt-2 grid grid-cols-2 gap-1">{hand.breakdown?.map((item,k)=><PatternDetail key={k} item={item} />)}</div>
+                {!!hand.dealer_tai && <span>莊家與連莊 {hand.dealer_tai} 台</span>}
+              </details>}
+            </td></tr></Fragment>)}
             <tr className="border-t border-gold/50 font-black text-gold">
               <th className="px-2 py-2 text-left">{t("目前總分")}</th>
               {(room.match?.scores ?? [0, 0, 0, 0]).map((score, seat) => <td key={seat} className="px-2 py-2">

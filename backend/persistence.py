@@ -83,7 +83,10 @@ def save_hand(
                   "hk_min_points": s.rules.hk_min_points,
                   "hk_custom_points": list(s.rules.hk_custom_points),
                   "hk_flowers": s.rules.hk_flowers,
+                  "hk_discard_mode": s.rules.hk_discard_mode,
+                  "hk_bao": s.rules.hk_bao, "hk_bao_covers_discard": s.rules.hk_bao_covers_discard,
                   "hk_closed_faan": s.rules.hk_closed_faan},
+        "bao": s.bao,
         "scores_before": [s.scores[i] - (s.result.get("payments") or [0] * 4)[i]
                           for i in range(4)],
     }

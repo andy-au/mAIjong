@@ -5,3 +5,4 @@
 - Show live public tiles to waiting guests until they take over an AI seat
 - Offer opt-in Cantonese announcements and optional recorded voice packs
 - Track player stats across seat changes and share a scorecard with a trend graph
+- Explain each scoring pattern and open hand replays from session history

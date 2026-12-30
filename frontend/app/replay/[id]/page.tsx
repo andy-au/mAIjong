@@ -17,8 +17,8 @@ const TableCanvas = dynamic(() => import("@/components/Board/TableCanvas").then(
 export default function ReplayPage() {
   const { id } = useParams<{ id: string }>();
   const t = useT();
-  const [tableRef, layout] = useTableLayout();
   const [frames, setFrames] = useState<ReplayFrame[] | null>(null);
+  const [tableRef, layout] = useTableLayout(frames?.[0]?.view.hand_size ?? 16);
   const [game, setGame] = useState<GameSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [i, setI] = useState(0);
@@ -87,7 +87,7 @@ export default function ReplayPage() {
 
   return (
     <main className="flex h-dvh flex-col">
-      <header className="flex flex-wrap items-center gap-4 border-b border-felt-line px-4 py-2 text-sm">
+      <header className="flex shrink-0 items-center gap-3 overflow-x-auto whitespace-nowrap border-b border-felt-line px-3 py-1 text-sm [&>*]:shrink-0">
         <Link href="/" aria-label="雀龍 Powered by 麥醬"><QueLongLogo size="nav" poweredBy="麥醬" /></Link>
         <span className="text-mist">
           {t("錄影・{wind}風圈第 {n} 手", { wind: windName(game?.round_wind ?? 0), n: (game?.hand_index ?? 0) + 1 })}
@@ -183,14 +183,17 @@ export default function ReplayPage() {
           </div>
         </aside>
       </div>
-      <footer className="flex items-center gap-3 border-t border-felt-line px-4 py-3">
+      <div className="truncate px-3 text-center text-xs text-gold lg:hidden">
+        {frame.actor === null ? "開局" : names[frame.actor] + " " + describeAction(frame.action!)}
+      </div>
+      <footer className="flex items-center gap-1 border-t border-felt-line px-2 py-2 sm:gap-3">
         <button onClick={() => step(-1)} aria-label={t("上一步")} className="rounded border border-ivory/30 px-3 py-1">‹</button>
-        <button onClick={() => setPlaying(!playing)} className="w-16 rounded bg-ivory px-3 py-1 text-ink">
+        <button onClick={() => { if (i === last) setI(0); setPlaying(!playing); }} className="w-16 rounded bg-ivory px-3 py-1 text-ink">
           {playing ? t("暫停") : t("播放")}
         </button>
         <button onClick={() => step(1)} aria-label={t("下一步")} className="rounded border border-ivory/30 px-3 py-1">›</button>
         <input type="range" min={0} max={last} value={i} onChange={(e) => setI(Number(e.target.value))}
-          aria-label={t("時間軸")} className="flex-1 accent-ivory" />
+          aria-label={t("時間軸")} className="min-w-0 flex-1 accent-ivory" />
         <span className="tabular w-20 text-right text-mist">{i}/{last}</span>
       </footer>
     </main>
