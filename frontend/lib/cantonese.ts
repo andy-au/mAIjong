@@ -1,41 +1,130 @@
-import { useSound } from "./sfx";
+import offsets from "./cantonese-offsets.json";
 import { NUMERALS, tileNameZh } from "./tiles";
 
-export const callsEnabled = () => {
-  try { return localStorage.getItem("quelong.calls") === "on"; } catch { return false; }
-};
 const calls: Record<string,string> = {PON:"碰",CHI:"上",KONG:"槓",HU:"食糊",TSUMO:"自摸",FLOWER:"補花",TING:"聽牌"};
 const honors = ["東風","南風","西風","北風","紅中","發財","白板"];
+const segments: Record<string,number[]> = offsets; // start and duration in the bundled eSpeak NG yue recording
+let enabled: boolean | undefined;
+export function callsEnabled() {
+  if (enabled !== undefined) return enabled;
+  try { return localStorage.getItem("quelong.calls") === "on"; } catch { return false; }
+}
+
+let ctx: AudioContext | undefined;
+let loading: Promise<AudioBuffer> | undefined;
+let node: AudioBufferSourceNode | undefined;
 let clip: HTMLAudioElement | undefined;
-let speaking = false;
+let speech: SpeechSynthesisUtterance | undefined;
+let timer: number | undefined;
+let sequence = 0;
+
+// Resume synchronously inside a user gesture, before fetching or decoding.
+export function unlockCalls() {
+  if (!callsEnabled() || !window.AudioContext) return;
+  try {
+    if (!ctx || ctx.state === "closed") ctx = new AudioContext();
+    if (ctx.state !== "running") void ctx.resume().catch(() => {});
+    const audio = ctx;
+    if (!loading) {
+      loading = fetch("/cantonese-v1.mp3").then(async res => {
+        if (!res.ok) throw Error("Voice pack unavailable");
+        return audio.decodeAudioData(await res.arrayBuffer());
+      });
+      void loading.catch(() => { loading = undefined; });
+    }
+  } catch { /* speech synthesis can still work */ }
+}
+
+function cancelSpeech() {
+  if (!speech) return;
+  speech.onstart = speech.onerror = speech.onend = null;
+  speech = undefined;
+  window.speechSynthesis?.cancel();
+}
+
 export function stopCalls() {
-  clip?.pause();
-  if (speaking) window.speechSynthesis?.cancel();
-  speaking = false;
+  sequence++;
+  window.clearTimeout(timer);
+  node?.stop();
+  node = undefined;
+  if (clip) {
+    clip.onerror = null;
+    clip.pause();
+    clip = undefined;
+  }
+  cancelSpeech();
+}
+
+export function setCalls(on: boolean) {
+  enabled = on;
+  try { localStorage.setItem("quelong.calls", on ? "on" : "off"); } catch { /* session only */ }
+  if (on) announce("DISCARD",0);
+  else stopCalls();
+}
+
+let forcePack: boolean | undefined;
+export function packSelected() {
+  if (forcePack !== undefined) return forcePack;
+  try { return localStorage.getItem("quelong.pack") === "on"; } catch { return false; }
+}
+export function selectPack(value: boolean) {
+  forcePack = value;
+  try { localStorage.setItem("quelong.pack",value ? "on" : "off"); } catch { /* session only */ }
+  announce("DISCARD",8);
 }
 export function announce(kind: string, tile?: number) {
-  if (typeof window === "undefined" || !callsEnabled() || useSound.getState().muted) return;
+  if (typeof window === "undefined" || !callsEnabled()) return;
   let phrase = calls[kind];
   let key = kind;
   if (kind === "DISCARD" && tile != null && tile >= 0 && tile < 34) {
     phrase = tile < 27 ? NUMERALS[tile%9] + tileNameZh(tile).slice(1) : honors[tile-27];
     key = String(tile);
   }
-  if (!phrase) return;
+  if (!phrase || !Object.hasOwn(segments,key)) return;
   stopCalls();
+  unlockCalls();
+  const id = sequence;
+  let retried = false;
+  const fallback = async () => {
+    if (id !== sequence || retried) return;
+    retried = true;
+    window.clearTimeout(timer);
+    cancelSpeech();
+    clip?.pause();
+    try {
+      const buffer = await loading;
+      if (id !== sequence || !buffer || !ctx || ctx.state !== "running") return;
+      const [start, length] = segments[key];
+      node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(ctx.destination);
+      node.start(0,start,length);
+    } catch { /* allow a fresh download on the next gesture */ }
+  };
   const root = process.env.NEXT_PUBLIC_CANTONESE_CLIPS;
-  if (root) {
-    clip = new Audio(root + "/" + key + ".mp3");
-    void clip.play().catch(()=>undefined);
-    return;
-  }
-  const synth = window.speechSynthesis;
-  if (!synth) return;
-  const voice = synth.getVoices().find(v => /^(yue|zh[-_]HK|zh[-_]Hant[-_]HK)/i.test(v.lang));
-  const utterance = new SpeechSynthesisUtterance(phrase);
-  utterance.lang = "zh-HK";
-  if (voice) utterance.voice = voice;
-  utterance.rate = 1.1;
-  speaking = true;
-  synth.speak(utterance);
+  if (packSelected()) return void fallback();
+  const started = () => { if (sequence === id) window.clearTimeout(timer); };
+  timer = window.setTimeout(fallback, 520);
+  try {
+    if (root) {
+      clip = new Audio(root+"/"+key+".mp3");
+      clip.onerror = () => void fallback();
+      void clip.play().then(started, fallback);
+      return;
+    }
+    const synth = window.speechSynthesis;
+    const voice = synth?.getVoices().find(v => /^(yue|zh[-_]HK|zh[-_]Hant[-_]HK)/i.test(v.lang));
+    if (!voice) return void fallback();
+    speech = new SpeechSynthesisUtterance(phrase);
+    speech.lang = voice.lang;
+    speech.voice = voice;
+    speech.rate = 1.1;
+    speech.onstart = started;
+    speech.onerror = () => void fallback();
+    speech.onend = () => {
+      if (sequence === id) { started(); speech = undefined; }
+    };
+    if (synth.paused) synth.resume();
+    synth.speak(speech);
+  } catch { void fallback(); }
 }

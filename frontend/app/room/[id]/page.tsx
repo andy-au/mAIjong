@@ -4,7 +4,7 @@ import { Invite } from "@/components/HUD/Invite";
 
 import { useTableScreen } from "@/components/Pwa/TableScreen";
 import { volume, setVolume } from "@/lib/tableVoice";
-import { announce, callsEnabled, stopCalls } from "@/lib/cantonese";
+import { announce, callsEnabled, packSelected, selectPack, setCalls, stopCalls, unlockCalls } from "@/lib/cantonese";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
@@ -56,6 +56,7 @@ export default function RoomPage() {
   const [showRules, setShowRules] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [callsOn, setCallsOn] = useState(callsEnabled);
   const [showScores, setShowScores] = useState(false);
   /** the table an invite link points at, looked up before offering a seat */
   const [invite, setInvite] = useState<RoomInfo | "missing" | null>(null);
@@ -99,7 +100,18 @@ export default function RoomPage() {
     useGame.getState().reset();
     const sock = new GameSocket(id, ticket?.token ?? null);
     sock.connect();
-    return () => { sock.close(); stopCalls(); };
+    if (ticket) {
+      window.addEventListener("pointerdown",unlockCalls);
+      window.addEventListener("keydown",unlockCalls);
+      window.addEventListener("pageshow",unlockCalls);
+    }
+    return () => {
+      window.removeEventListener("pointerdown",unlockCalls);
+      window.removeEventListener("keydown",unlockCalls);
+      window.removeEventListener("pageshow",unlockCalls);
+      sock.close();
+      stopCalls();
+    };
   }, [id, ticket, pendingJoin]);
 
   useEffect(() => {
@@ -259,12 +271,16 @@ export default function RoomPage() {
               </div>
               {room.type === "PRIVATE" && <Invite room={room} />}
               <label className="flex items-center justify-between px-1 py-2 text-sm">廣東話報牌
-                <input type="checkbox" defaultChecked={callsEnabled()} className="size-5 accent-amber-400"
-                  onChange={e => {
-                    localStorage.setItem("quelong.calls",e.target.checked ? "on" : "off");
-                    if (e.target.checked) announce("DISCARD",0); else stopCalls();
-                  }}/>
+                <input type="checkbox" checked={callsOn} className="size-5 accent-amber-400"
+                  onChange={e => {setCallsOn(e.target.checked); setCalls(e.target.checked);}}/>
               </label>
+              {callsOn && <>
+                <label className="flex items-center justify-between px-1 text-xs text-mist">用內置語音
+                  <input type="checkbox" className="size-5 accent-amber-400" defaultChecked={packSelected()}
+                    onChange={e=>selectPack(e.target.checked)} />
+                </label>
+                <button className="table-top-button px-2" onClick={()=>announce("DISCARD",8)}>試聽九萬</button>
+              </>}
               <label className="flex items-center justify-between px-1 py-2 text-sm">單擊出牌
                 <input type="checkbox" className="size-5 accent-amber-400"
                   defaultChecked={useGame.getState().singleTap}

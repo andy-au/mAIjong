@@ -14,3 +14,4 @@
 - Give hosts private table controls, protect removed seats and resume paused tables when hosts leave
 - Remember successful room settings separately for both variants and add quick chat replies
 - Support one-hand AI delegation, latency status and session awards with immediate manual reclaim
+- Keep Cantonese calls independent of sound effects and retry missing or stalled speech with 41 local eSpeak NG clips
