@@ -5,7 +5,7 @@ import { useGame } from "@/store/gameStore";
 
 export function VoiceBubble({ names }: { names: string[] }) {
   const mySeat = useGame(s => s.seat);
-  const activeSeat = useGame(s => s.voicePlayingSeat ?? s.liveSeat);
+  const activeSeat = useGame(s => s.voicePlayingSeat ?? s.rtcSeat ?? s.liveSeat);
   if (activeSeat === null || activeSeat === mySeat) return null;
   return <div role="status"
     className="absolute left-1/2 top-20 z-30 flex -translate-x-1/2 items-center gap-2 rounded-2xl border border-gold/70 bg-felt-deep/95 px-4 py-2 text-sm font-bold text-gold shadow-xl">

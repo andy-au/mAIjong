@@ -1,6 +1,7 @@
 "use client";
 
 import { useTableScreen } from "@/components/Pwa/TableScreen";
+import { volume, setVolume } from "@/lib/tableVoice";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
@@ -213,6 +214,11 @@ export default function RoomPage() {
                 <div className="text-[10px] text-mist">{t("房間號碼")}</div>
                 <div className="tabular mt-0.5 font-display text-lg font-black tracking-[0.18em] text-gold">{room.code}</div>
               </div>
+              {room.seats.map((s,i) => s && !s.is_bot && i !== seat && <label key={i} className="px-1 text-xs text-mist">
+                {names[i]} 音量
+                <input type="range" min={0} max={1} step={0.05} defaultValue={volume(i)}
+                  className="w-full accent-amber-400" onChange={e=>setVolume(i,e.target.valueAsNumber)} />
+              </label>)}
               {screenControls}
               <Link href="/" aria-label={t("回大廳")} className="table-top-button w-full justify-start px-3">回大廳</Link>
               <div className="flex items-center justify-between px-1 text-sm text-ivory"><span>語言</span><LocaleToggle /></div>

@@ -1,2 +1,3 @@
 - Recover private tables from database snapshots and resume valid seat tickets
 - Add fullscreen controls and a foreground screen wake lock
+- Connect seated players with WebRTC audio, per-seat volume and relay fallback

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff } from "lucide-react";
 import { useGame } from "@/store/gameStore";
 
-import { listen, wavPacket } from "@/lib/tableVoice";
+import { voiceMesh } from "@/lib/rtcVoice";
+import { listen, resetVolumes, wavPacket } from "@/lib/tableVoice";
 
 export function PushToTalk({ compact = false }: { compact?: boolean }) {
   const [active, setActive] = useState(false);
@@ -14,9 +15,13 @@ export function PushToTalk({ compact = false }: { compact?: boolean }) {
   const stream = useRef<MediaStream | null>(null);
   const capture = useRef<AudioWorkletNode | null>(null);
   const generation = useRef(0);
+  const mesh = useRef<ReturnType<typeof voiceMesh> | null>(null);
+  const seat = useGame(s => s.seat);
+  const sender = useGame(s => s.sender);
 
   const stop = useCallback(() => {
     generation.current++;
+    mesh.current?.replace(null);
     if (capture.current) {
       capture.current.port.onmessage = null;
       capture.current.port.close();
@@ -42,6 +47,8 @@ export function PushToTalk({ compact = false }: { compact?: boolean }) {
         return;
       }
       stream.current = media;
+      mesh.current?.replace(media);
+      useGame.getState().sender?.({type:"VOICE_UNMUTE",payload:{}});
       media.getAudioTracks()[0].onended = () => {
         if (id !== generation.current) return;
         stop();
@@ -49,13 +56,18 @@ export function PushToTalk({ compact = false }: { compact?: boolean }) {
         useGame.getState().sender?.({ type: "VOICE_MUTE", payload: {} });
       };
       void ctx.resume().catch(() => setBlocked(true));
+      if (!ctx.audioWorklet && mesh.current) return;
       await ctx.audioWorklet.addModule("/table-voice.js");
       if (id !== generation.current) return;
       const node = new AudioWorkletNode(ctx, "table-voice", { numberOfOutputs: 0 });
       capture.current = node;
       node.port.onmessage = ({ data }) => {
         if (id === generation.current && media.active && ctx.state === "running") {
-          useGame.getState().sendVoice(wavPacket(data), "audio/wav", 200);
+          const game = useGame.getState();
+          const direct = [...(mesh.current?.direct ?? [])];
+          if (game.room?.seats.some(s => s && !s.is_bot && s.seat !== game.seat && !direct.includes(s.seat))) {
+            game.sender?.({type:"VOICE",payload:{data:wavPacket(data),mime:"audio/wav",duration_ms:200,direct}});
+          }
         }
       };
       ctx.createMediaStreamSource(media).connect(node);
@@ -90,11 +102,19 @@ export function PushToTalk({ compact = false }: { compact?: boolean }) {
       document.removeEventListener("touchend", unlock);
       stop();
       detach();
+      resetVolumes();
       context.current = null;
       ctx.onstatechange = null;
       void ctx.close();
     };
   }, [start, stop, unlock]);
+
+  useEffect(() => {
+    if (!context.current || seat === null || !sender || typeof RTCPeerConnection === "undefined") return;
+    const peers = voiceMesh(context.current, seat, stream.current);
+    mesh.current = peers;
+    return () => { peers.close(); mesh.current = null; };
+  }, [seat, sender]);
 
   const toggleMute = () => {
     if (!active) { unlock(); void start(); return; }

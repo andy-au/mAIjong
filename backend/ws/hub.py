@@ -482,8 +482,16 @@ class Room:
                 text = clean_text(str(payload.get("message", "")))
                 if text:
                     await self._broadcast("CHAT", {"seat": seat, "message": text})
-            elif kind == "VOICE_MUTE":
-                await self._broadcast("VOICE_MUTE", {"seat": seat})
+            elif kind == "RTC":
+                target, signal = payload.get("to"), payload.get("kind")
+                sdp = payload.get("sdp")
+                if (type(target) is int and 0 <= target < 4 and target != seat
+                        and signal in ("hello", "ready", "offer", "answer")
+                        and (sdp is None or isinstance(sdp, str) and len(sdp) <= 32000)):
+                    await self._send_seat(target, "RTC", {"seat": seat, "kind": signal, "sdp": sdp})
+            elif kind in ("VOICE_MUTE", "VOICE_UNMUTE"):
+                for target in range(4):
+                    await self._send_seat(target, kind, {"seat": seat})
             elif kind == "VOICE":
                 data = payload.get("data")
                 mime = payload.get("mime")
@@ -496,8 +504,12 @@ class Room:
                     except (ValueError, binascii.Error):
                         decoded = b""
                     if 0 < len(decoded) <= 100000:
-                        await self._broadcast("VOICE", {"seat": seat, "data": data,
-                                                        "mime": mime, "duration_ms": duration})
+                        direct = payload.get("direct")
+                        for target in range(4):
+                            if isinstance(direct, list) and (target == seat or target in direct):
+                                continue
+                            await self._send_seat(target, "VOICE", {"seat": seat, "data": data,
+                                                                   "mime": mime, "duration_ms": duration})
             elif kind == "ACTION":
                 await self._human_action(seat, payload)
             elif kind == "EXTEND_TIME":

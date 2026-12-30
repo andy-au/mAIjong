@@ -20,6 +20,13 @@ export function wavPacket(samples: Int16Array): string {
 }
 
 export type VoiceMessage = {seat: number; data?: string};
+const levels = new Map<number, number>();
+export const volume = (seat: number) => levels.get(seat) ?? 1;
+export const setVolume = (seat: number, value: number) => {
+  levels.set(seat, value);
+  if (!value) liveVoice.dispatchEvent(new CustomEvent("packet", {detail:{seat}}));
+};
+export const resetVolumes = () => levels.clear();
 export const liveVoice = new EventTarget();
 
 // Schedule each speaker separately so simultaneous voices never cut each other off.
@@ -40,7 +47,7 @@ export function listen(ctx: AudioContext, show: (seat: number | null) => void) {
   };
   const receive = (event: Event) => {
     const {seat, data} = (event as CustomEvent<VoiceMessage>).detail;
-    if (!data) return cancel(seat);
+    if (!data || !volume(seat)) return cancel(seat);
     if (ctx.state !== "running") return;
     let q = queues.get(seat);
     if (!q) {
@@ -55,7 +62,9 @@ export function listen(ctx: AudioContext, show: (seat: number | null) => void) {
       if (!samples.some(x => Math.abs(x) > .003)) return;
       const node = ctx.createBufferSource();
       node.buffer = buffer;
-      node.connect(ctx.destination);
+      const gain = ctx.createGain();
+      gain.gain.value = volume(seat);
+      node.connect(gain).connect(ctx.destination);
       // Leave a small buffer for network jitter at the start of a phrase.
       const start = queue.end < ctx.currentTime ? ctx.currentTime + .06 : queue.end;
       node.start(start);
@@ -72,6 +81,7 @@ export function listen(ctx: AudioContext, show: (seat: number | null) => void) {
         queue.nodes.delete(node);
         playing.delete(node);
         node.disconnect();
+        gain.disconnect();
         update();
       };
     }).catch(() => { /* skip unsupported legacy fragments */ });

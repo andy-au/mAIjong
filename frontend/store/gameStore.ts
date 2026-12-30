@@ -75,6 +75,7 @@ interface GameState {
   log: string[];
   chat: ChatLine[];
   seatDraw: { names: string[]; dealer: number; at: number } | null;
+  rtcSeat: number | null;
   liveSeat: number | null;
   voicePlayingSeat: number | null;
   win: WinPayload | null;
@@ -171,6 +172,7 @@ const initial = {
   log: [],
   chat: [],
   seatDraw: null,
+  rtcSeat: null,
   liveSeat: null,
   voicePlayingSeat: null,
   win: null,
@@ -306,7 +308,12 @@ export const useGame = create<GameState>((set, get) => ({
       case "CHAT":
         set({ chat: [...get().chat.slice(-100), { seat: p.seat as number, message: p.message as string, at: Date.now() }] });
         break;
+      case "RTC":
+        liveVoice.dispatchEvent(new CustomEvent("signal", {detail:p}));
+        break;
+      case "VOICE_UNMUTE":
       case "VOICE_MUTE":
+        liveVoice.dispatchEvent(new CustomEvent("mute", {detail:{seat:p.seat, muted:msg.type === "VOICE_MUTE"}}));
         liveVoice.dispatchEvent(new CustomEvent("packet", { detail: { seat: p.seat } }));
         break;
       case "VOICE":
