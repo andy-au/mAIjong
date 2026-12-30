@@ -60,3 +60,26 @@ def test_hong_kong_settings_do_not_change_sixteen_tile_ai() -> None:
     legal = get_legal_actions(plain, seat)
     agent = RuleAgent(seed=7)
     assert agent.scores(plain, seat, legal) == agent.scores(modified, seat, legal)
+
+
+def test_fourth_copy_may_still_complete_a_sequence():
+    from ai.danger import suspected_danger
+
+    game = new_game(9)
+    seen = [0] * 34
+    seen[4] = seen[27] = 4
+    assert suspected_danger(game, 4, seen, [1]) > 0
+    assert suspected_danger(game, 27, seen, [1]) == 0
+    seen[3] = seen[5] = 4
+    assert suspected_danger(game, 4, seen, [1]) == 0
+
+
+def test_dead_dragon_pair_loses_triplet_bonus():
+    from ai.agents.rule_agent import _hk_faan_path_bonus
+
+    game = new_game(7, rules=ScoringRules(hand_size=13))
+    counts = tiles.to_counts(tiles.parse("123m 456m 789m 11s 中中"))
+    seen = counts.copy()
+    live = _hk_faan_path_bonus(game, 0, counts, seen)
+    seen[31] = 4
+    assert live > _hk_faan_path_bonus(game, 0, counts, seen)

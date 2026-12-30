@@ -42,6 +42,15 @@ def visible_counts(state: GameState, seat: int) -> list[int]:
     return seen
 
 
+def _sequence_possible(tile: int, seen: list[int]) -> bool:
+    """Even the fourth copy can complete a sequence if its neighbours are live."""
+    if not tiles.is_number(tile):
+        return False
+    rank = tiles.rank_of(tile)
+    return any(1 <= rank + a and rank + b <= 9 and seen[tile + a] < 4 and seen[tile + b] < 4
+               for a, b in ((-2, -1), (-1, 1), (1, 2)))
+
+
 def tile_danger(state: GameState, seat: int, tile: int, seen: list[int] | None = None) -> float:
     """0 (safe) … 1 (very dangerous) for discarding `tile` from `seat`'s view."""
     seen = seen if seen is not None else visible_counts(state, seat)
@@ -53,7 +62,7 @@ def tile_danger(state: GameState, seat: int, tile: int, seen: list[int] | None =
         return 0.0
     remaining = 4 - seen[tile]
     if remaining <= 0:
-        base = 0.0
+        base = 0.25 if _sequence_possible(tile, seen) else 0.0
     elif tiles.is_honor(tile):
         base = 0.15 if remaining <= 1 else 0.35
     else:
@@ -82,14 +91,14 @@ def suspected_danger(state: GameState, tile: int, seen: list[int], threats: list
     """Danger against undeclared threats: the tile-type estimate above, raised for a suit a
     threat has melded in (a one-suit hand in the making)."""
     remaining = 4 - seen[tile]
-    if remaining <= 0 or not threats:
+    if not threats or (remaining <= 0 and not _sequence_possible(tile, seen)):
         return 0.0
     if tiles.is_honor(tile):
         base = 0.15 if remaining <= 1 else 0.35
     else:
         base = {1: 0.4, 9: 0.4, 2: 0.55, 8: 0.55}.get(tiles.rank_of(tile), 0.7)
         if remaining <= 1:
-            base *= 0.6
+            base *= 0.4 if remaining <= 0 else 0.6
         suit = tiles.suit_of(tile)
         if any(t is not None and not tiles.is_honor(t) and tiles.suit_of(t) == suit
                for p in threats for m in state.melds[p] if m.type != MeldType.AN_KONG

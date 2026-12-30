@@ -93,7 +93,7 @@ def _hk_winning_outlook(state: GameState, seat: int, concealed: list[int],
     return ron_live, draw_only_live
 
 
-def _hk_faan_path_bonus(state: GameState, seat: int, counts: list[int]) -> float:
+def _hk_faan_path_bonus(state: GameState, seat: int, counts: list[int], seen: list[int]) -> float:
     """Break shanten ties toward mixed flush, value triplets and all triplets."""
     melds = state.melds[seat]
     meld_suits = {tiles.suit_of(t) for m in melds for t in m.tiles
@@ -104,13 +104,15 @@ def _hk_faan_path_bonus(state: GameState, seat: int, counts: list[int]) -> float
         suits = meld_suits or set(range(3))
         concentration = max(sum(counts[9 * suit:9 * suit + 9]) + honors
                             for suit in suits)
+        # Exposed groups still count towards a flush after a claim.
+        concentration += 3 * len(melds)
         if concentration >= 7:
             bonus += 0.45 * (concentration - 6)
     value_tiles = {31, 32, 33, 27 + state.seat_wind(seat), 27 + state.round_wind}
-    bonus += sum(0.55 if counts[t] == 2 else 0.9 if counts[t] >= 3 else 0.0
+    bonus += sum(0.55 if counts[t] == 2 and seen[t] < 4 else 0.9 if counts[t] >= 3 else 0.0
                  for t in value_tiles)
     if not any(not m.is_triplet for m in melds):
-        pairs = sum(c >= 2 for c in counts) + len(melds)
+        pairs = sum(c >= 3 or (c == 2 and seen[t] < 4) for t, c in enumerate(counts)) + len(melds)
         if pairs >= 3:
             bonus += 0.35 * (pairs - 2)
     return bonus
@@ -255,9 +257,16 @@ class RuleAgent:
                 fold = {0: P.fold_ready, 1: P.fold_one}.get(current, P.fold_far)
             else:
                 suspects = suspected_threats(state, seat, P.threat_melds, P.threat_turn)
+                # Three exposed sets in HK, four in Taiwan: only one group
+                # and the pair remain. Use a modest risk adjustment even
+                # without a declaration or a neural checkpoint.
+                close = suspected_threats(state, seat, meld_target - 1, 0)
                 if suspects:
                     fold = P.threat_scale * {0: P.fold_ready, 1: P.fold_one}.get(
                         current, P.fold_far)
+                elif close:
+                    suspects = close
+                    fold = (0.8, 2.0, 4.0)[min(2, max(0, current))]
                 elif state.drawable() < P.late_wall:
                     fold = P.fold_late_near if current <= 1 else P.fold_late_far
             flush_suit = self._flush_suit(state, seat, counts)
@@ -311,7 +320,7 @@ class RuleAgent:
                     rest = list(state.hands[seat])
                     rest.remove(a.tile)
                     remaining = tiles.to_counts(rest)
-                    score += _hk_faan_path_bonus(state, seat, remaining)
+                    score += _hk_faan_path_bonus(state, seat, remaining, seen)
                     if sh == 0:
                         ron, draw_only = _hk_winning_outlook(
                             state, seat, rest, waits, seen)
@@ -328,7 +337,7 @@ class RuleAgent:
                         and a.tile < 34 and counts[a.tile] >= 2:
                     if toitoi:
                         score -= P.toitoi_w
-                    if a.tile in value_tiles:
+                    if a.tile in value_tiles and (counts[a.tile] >= 3 or seen[a.tile] < 4):
                         score -= P.value_keep
                 if fold and a.type in (ActionType.DISCARD, ActionType.TING) and a.tile is not None:
                     # Modified in this fork: the learned danger and the hand-made one

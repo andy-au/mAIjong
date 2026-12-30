@@ -16,7 +16,7 @@ jobs:
       - name: Play 100 four-bot hands and check scoring, claims and reconnections
         env:
           TABLE_HANDS: "50"
-        run: uv run --no-sync pytest --no-cov tests/engine/test_table_bots.py tests/engine/test_game_rules.py tests/engine/test_score.py tests/engine/test_hong_kong*.py tests/backend/test_*room*.py tests/backend/test_takeover.py tests/backend/test_result_confirm.py tests/backend/test_redis_store.py
+        run: uv run --no-sync pytest --no-cov tests/ai/test_hong_kong_agent.py tests/ai/test_hidden_kong_visibility.py tests/engine/test_table_bots.py tests/engine/test_game_rules.py tests/engine/test_score.py tests/engine/test_hong_kong*.py tests/backend/test_*room*.py tests/backend/test_takeover.py tests/backend/test_result_confirm.py tests/backend/test_redis_store.py
       - uses: pnpm/action-setup@v4
         with:
           version: 10
