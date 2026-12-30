@@ -1,7 +1,8 @@
 import offsets from "./cantonese-offsets.json";
-import { NUMERALS, tileNameZh } from "./tiles";
+import { NUMERALS } from "./tiles";
 
-const calls: Record<string,string> = {PON:"碰",CHI:"上",KONG:"槓",HU:"食糊",TSUMO:"自摸",FLOWER:"補花",TING:"聽牌"};
+const spokenSuits = ["萬","索","筒"];
+const calls: Record<string,string> = {PON:"碰",CHI:"上",KONG:"槓",HU:"滸",TSUMO:"自摸",FLOWER:"補花",TING:"聽牌"};
 const honors = ["東風","南風","西風","北風","紅中","發財","白板"];
 const segments: Record<string,number[]> = offsets; // start and duration in the bundled eSpeak NG yue recording
 let enabled: boolean | undefined;
@@ -11,6 +12,7 @@ export function callsEnabled() {
 }
 
 let ctx: AudioContext | undefined;
+let decoded: AudioBuffer | undefined;
 let loading: Promise<AudioBuffer> | undefined;
 let node: AudioBufferSourceNode | undefined;
 let clip: HTMLAudioElement | undefined;
@@ -26,9 +28,10 @@ export function unlockCalls() {
     if (ctx.state !== "running") void ctx.resume().catch(() => {});
     const audio = ctx;
     if (!loading) {
-      loading = fetch("/cantonese-v1.mp3").then(async res => {
+      loading = fetch("/cantonese-v2.mp3").then(async res => {
         if (!res.ok) throw Error("Voice pack unavailable");
-        return audio.decodeAudioData(await res.arrayBuffer());
+        decoded = await audio.decodeAudioData(await res.arrayBuffer());
+        return decoded;
       });
       void loading.catch(() => { loading = undefined; });
     }
@@ -77,7 +80,7 @@ export function announce(kind: string, tile?: number) {
   let phrase = calls[kind];
   let key = kind;
   if (kind === "DISCARD" && tile != null && tile >= 0 && tile < 34) {
-    phrase = tile < 27 ? NUMERALS[tile%9] + tileNameZh(tile).slice(1) : honors[tile-27];
+    phrase = tile < 27 ? NUMERALS[tile%9] + spokenSuits[Math.floor(tile / 9)] : honors[tile-27];
     key = String(tile);
   }
   if (!phrase || !Object.hasOwn(segments,key)) return;
@@ -102,7 +105,10 @@ export function announce(kind: string, tile?: number) {
     } catch { /* allow a fresh download on the next gesture */ }
   };
   const root = process.env.NEXT_PUBLIC_CANTONESE_CLIPS;
-  if (packSelected()) return void fallback();
+  // Device voices may choose the wrong tone for standalone 上 or 滸.
+  // Prefer the verified soeng5 / wu2 clips when Web Audio is ready.
+  const fixedTone = (kind === "CHI" || kind === "HU") && decoded && ctx?.state === "running";
+  if (fixedTone || packSelected()) return void fallback();
   const started = () => { if (sequence === id) window.clearTimeout(timer); };
   timer = window.setTimeout(fallback, 520);
   try {
