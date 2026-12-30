@@ -1,4 +1,5 @@
 "use client";
+import { Invite } from "@/components/HUD/Invite";
 
 import { useTableScreen } from "@/components/Pwa/TableScreen";
 import { volume, setVolume } from "@/lib/tableVoice";
@@ -219,6 +220,7 @@ export default function RoomPage() {
                 <input type="range" min={0} max={1} step={0.05} defaultValue={volume(i)}
                   className="w-full accent-amber-400" onChange={e=>setVolume(i,e.target.valueAsNumber)} />
               </label>)}
+              {room.type === "PRIVATE" && <Invite room={room} />}
               {screenControls}
               <Link href="/" aria-label={t("回大廳")} className="table-top-button w-full justify-start px-3">回大廳</Link>
               <div className="flex items-center justify-between px-1 text-sm text-ivory"><span>語言</span><LocaleToggle /></div>

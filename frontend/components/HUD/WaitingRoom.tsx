@@ -1,4 +1,5 @@
 "use client";
+import { Invite } from "@/components/HUD/Invite";
 
 import { useEffect, useMemo, useState } from "react";
 import { PlayerBar } from "@/components/Account/PlayerBar";
@@ -62,6 +63,7 @@ export function WaitingRoom({ room, seat }: { room: RoomInfo; seat: number | nul
           <span className="tabular rounded-2xl bg-black/30 px-5 py-2 font-display text-5xl font-black tracking-[0.18em] text-gold">
             {room.code}
           </span>
+          <Invite room={room} />
           <GameButton variant="ghost" size="sm" onClick={() => {
             navigator.clipboard?.writeText(link).then(() => setCopied(true));
           }}>
