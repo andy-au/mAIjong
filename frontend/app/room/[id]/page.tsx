@@ -4,7 +4,7 @@ import { Invite } from "@/components/HUD/Invite";
 
 import { useTableScreen } from "@/components/Pwa/TableScreen";
 import { volume, setVolume } from "@/lib/tableVoice";
-import { announce, callsEnabled, packSelected, selectPack, setCalls, stopCalls, unlockCalls } from "@/lib/cantonese";
+import { announce, callsEnabled, setCalls, watchCalls } from "@/lib/cantonese";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
@@ -56,6 +56,7 @@ export default function RoomPage() {
   const [showRules, setShowRules] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState("");
   const [callsOn, setCallsOn] = useState(callsEnabled);
   const [showScores, setShowScores] = useState(false);
   /** the table an invite link points at, looked up before offering a seat */
@@ -100,17 +101,10 @@ export default function RoomPage() {
     useGame.getState().reset();
     const sock = new GameSocket(id, ticket?.token ?? null);
     sock.connect();
-    if (ticket) {
-      window.addEventListener("pointerdown",unlockCalls);
-      window.addEventListener("keydown",unlockCalls);
-      window.addEventListener("pageshow",unlockCalls);
-    }
+    const releaseVoice = ticket ? watchCalls(setVoiceStatus) : undefined;
     return () => {
-      window.removeEventListener("pointerdown",unlockCalls);
-      window.removeEventListener("keydown",unlockCalls);
-      window.removeEventListener("pageshow",unlockCalls);
       sock.close();
-      stopCalls();
+      releaseVoice?.();
     };
   }, [id, ticket, pendingJoin]);
 
@@ -275,11 +269,10 @@ export default function RoomPage() {
                   onChange={e => {setCallsOn(e.target.checked); setCalls(e.target.checked);}}/>
               </label>
               {callsOn && <>
-                <label className="flex items-center justify-between px-1 text-xs text-mist">用內置語音
-                  <input type="checkbox" className="size-5 accent-amber-400" defaultChecked={packSelected()}
-                    onChange={e=>selectPack(e.target.checked)} />
-                </label>
+                <span role="status" className="px-1 text-xs break-words text-mist">{voiceStatus}</span>
                 <button className="table-top-button px-2" onClick={()=>announce("DISCARD",8)}>試聽九萬</button>
+                <button className="table-top-button px-2" onClick={()=>announce("CHI")}>試聽上</button>
+                <button className="table-top-button px-2" onClick={()=>announce("HU")}>試聽食糊</button>
               </>}
               <label className="flex items-center justify-between px-1 py-2 text-sm">單擊出牌
                 <input type="checkbox" className="size-5 accent-amber-400"

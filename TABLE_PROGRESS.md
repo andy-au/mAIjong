@@ -17,3 +17,4 @@
 - Keep Cantonese calls independent of sound effects and retry missing or stalled speech with 41 local eSpeak NG clips
 - Call bamboo tiles 索 and use fixed Cantonese tones for 上 (soeng5) and 滸 (wu2)
 - Announce discard wins as 食滸 (sik6 wu2) while keeping self-draw unchanged
+- Use one system Cantonese voice for every call and add chi and win previews

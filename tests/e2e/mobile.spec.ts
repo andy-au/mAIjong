@@ -58,23 +58,24 @@ for (const hand_size of [13,16]) test(`rotate live ${hand_size}-tile table`, asy
   await expect(page.getByText("房間已解散")).toBeVisible();
 });
 
-test("Cantonese playback survives missing voices, stalled speech and muted tile sounds", async ({page, request}) => {
+test("All calls use one system Cantonese voice even after voice list changes", async ({page, request}) => {
+  const packs: string[] = [];
+  page.on("request", r => { if (r.url().includes("cantonese-v")) packs.push(r.url()); });
   await page.addInitScript(() => {
     localStorage.setItem("maijong.muted","1");
-    Object.defineProperty(window, "speechSynthesis", {value:{
-      getVoices: () => sessionStorage.stall ? [{lang:"zh-HK"}] : [],
-      speak: () => { sessionStorage.speaking = "yes"; }, cancel: () => {},
+    localStorage.setItem("quelong.pack","on");
+    const synth = Object.assign(new EventTarget(), {
+      getVoices: () => JSON.parse(sessionStorage.voices || "[]"),
+      speak: (u: SpeechSynthesisUtterance) => {
+        sessionStorage.played = (sessionStorage.played || "") + u.voice?.name + u.text + ",";
+        u.dispatchEvent(new Event("start"));
+      },
+      cancel: () => {},
+    });
+    Object.defineProperty(window,"speechSynthesis",{value:synth});
+    Object.defineProperty(window,"SpeechSynthesisUtterance",{value:class extends EventTarget {
+      constructor(public text: string) {super();}
     }});
-    Object.defineProperty(window,"SpeechSynthesisUtterance",{value:class {}});
-    const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function(when, offset, duration) {
-      if (this.buffer && this.buffer.duration > 20 && offset && duration && this.context.state === "running") {
-        const sr = this.buffer.sampleRate;
-        const data = this.buffer.getChannelData(0).subarray(offset*sr,(offset+duration)*sr);
-        if (data.some(x=>Math.abs(x)>.05)) sessionStorage.plays = String(Number(sessionStorage.plays||0)+1);
-      }
-      start.call(this,when,offset,duration);
-    };
   });
   const api = "http://localhost:8010/api/v1/rooms";
   const {room_id} = await (await request.post(api,{data:{type:"PRIVATE",config:{
@@ -88,16 +89,24 @@ test("Cantonese playback survives missing voices, stalled speech and muted tile 
   await expect(page.locator("canvas").first()).toBeVisible({timeout:30000});
   await page.waitForTimeout(3800);
   await page.getByLabel("牌桌選單").click();
-  const plays = () => page.evaluate(()=>Number(sessionStorage.plays||0));
   await page.getByLabel("廣東話報牌").check();
-  await expect.poll(plays).toBeGreaterThan(0);
-  await page.evaluate(()=>{sessionStorage.stall="1"});
-  await page.getByText("試聽九萬").click();
-  await expect.poll(()=>page.evaluate(()=>sessionStorage.speaking)).toBe("yes");
-  await expect.poll(plays).toBeGreaterThan(1);
-  await page.getByLabel("用內置語音").check();
-  await expect.poll(plays).toBeGreaterThan(2);
-  const before = await plays();
+  await expect(page.getByText(/找不到系統粵語/)).toBeVisible();
+  await expect(page.getByLabel("用內置語音")).toHaveCount(0);
+  await page.evaluate(() => {
+    const voices = [{lang:"zh-CN",name:"M"},{lang:"zh-HK",name:"A"},{lang:"yue-HK",name:"B"}];
+    sessionStorage.voices = JSON.stringify(voices);
+    speechSynthesis.dispatchEvent(new Event("voiceschanged"));
+    sessionStorage.voices = JSON.stringify(voices.reverse());
+    speechSynthesis.dispatchEvent(new Event("voiceschanged"));
+  });
+  const played = () => page.evaluate(()=>sessionStorage.played || "");
+  for (const [button,phrase] of [["試聽九萬","九萬"],["試聽上","上"],["試聽食糊","食滸"]]) {
+    await page.getByText(button,{exact:true}).click();
+    await expect.poll(played).toContain("A"+phrase+",");
+  }
+  const before = await played();
   await page.getByRole("button",{name:"本把 AI 代打"}).click();
-  await expect.poll(plays,{timeout:10000}).toBeGreaterThan(before);
+  await expect.poll(played,{timeout:10000}).not.toBe(before);
+  expect((await played()).split(",").filter(Boolean).every((s:string)=>s.startsWith("A"))).toBeTruthy();
+  expect(packs).toEqual([]);
 });
