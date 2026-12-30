@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { TileImage } from "@/components/Hand/TileImage";
+import { useTableStyle, restoreStyle } from "@/lib/tableStyle";
 import { TABLE_CLOTHS } from "@/lib/cosmetics";
 import { splitLevel, useT } from "@/lib/i18n";
 import type { GameView } from "@/lib/protocol";
@@ -14,23 +15,35 @@ import { useGame } from "@/store/gameStore";
 /** Tracks the size of the table area so the DOM layers line up with the Pixi canvas.
  * Returns a callback ref: the table element only appears once the game starts. */
 export function useTableLayout(handSize: 13 | 16 = 16): [(el: HTMLElement | null) => void, TableLayout | null] {
+  const depth = useTableStyle(s => s.depth);
+  useEffect(restoreStyle, []);
   const [el, setEl] = useState<HTMLElement | null>(null);
   const [g, setG] = useState<TableLayout | null>(null);
   useEffect(() => {
     if (!el) return;
-    const update = () => setG(tableLayout(el.clientWidth, el.clientHeight, handSize));
+    const update = () => setG(tableLayout(el.clientWidth, el.clientHeight, handSize, depth));
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [el, handSize]);
+  }, [el, handSize, depth]);
   return [setEl, g];
 }
 
 /** One continuous tabletop under the walls, players and our hand. */
 export function TableFelt({ g }: { g: TableLayout }) {
+  const { depth, cloth: custom } = useTableStyle();
   const cloth = useAccount((s) => s.profile?.equipped.table) ?? "emerald";
-  const [a, b] = TABLE_CLOTHS[cloth] ?? TABLE_CLOTHS.emerald;
+  const [a, b] = TABLE_CLOTHS[custom ?? cloth] ?? TABLE_CLOTHS.emerald;
+  if (depth) return <div data-table-felt aria-hidden="true" className="lacquer">
+    <div className="baize" style={{backgroundColor: b, backgroundImage: `radial-gradient(ellipse at 48% 43%, ${a}, ${b} 80%)`}}>
+      {[0,1,2,3].map(i => <svg key={i} viewBox="0 0 90 90" className="inlay"
+        style={{left: i%2 ? undefined : 10, right: i%2 ? 10 : undefined, top: i<2 ? 10 : undefined,
+          bottom: i<2 ? undefined : 10, transform: `scale(${i%2?-1:1},${i<2?1:-1})`}}>
+        <path stroke="currentColor" fill="none" strokeWidth="1.5" d="M1 88V23H34V10H10V34H23V1H88 M5 63V5H63 M16 16H28V28H16Z M40 5L46 11L52 5 M5 40L11 46L5 52"/>
+      </svg>)}
+    </div>
+  </div>;
   const rim = 3;
   return (
     <div data-table-felt aria-hidden="true" className="pointer-events-none absolute rounded-[20px] border border-[#b99755]"

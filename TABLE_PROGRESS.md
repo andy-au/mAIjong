@@ -20,3 +20,4 @@
 - Use one system Cantonese voice for every call and add chi and win previews
 - Use 鞝 and 同 for system speech while retaining 食滸 and the visible tile names
 - Recover stalled Cantonese speech and serialize rapid table calls on a single system voice
+- Render optional 2.5D racks, beveled tiles and inlaid felt with shared layout bounds

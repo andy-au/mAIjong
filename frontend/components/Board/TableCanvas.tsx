@@ -18,15 +18,31 @@ const COLORS = {
   shadow: 0x050619,
 };
 
-type Textures = Map<number | "back", Texture> & { back?: string };
+import { raisedTile } from "@/lib/raisedTile";
+import { useTableStyle } from "@/lib/tableStyle";
 
-function buildTextures(font: string): Textures {
-  const map: Textures = new Map();
-  for (let id = 0; id < 42; id++) map.set(id, Texture.from(tileCanvas(id, font, 3)));
-  map.set("back", Texture.from(tileCanvas(null, font, 3)));
-  map.back = tileBack();
-  return map;
+function buildTextures(font: string) {
+  const { depth, back = tileBack() } = useTableStyle.getState();
+  const cache = new Map<number, Texture>();
+  return {
+    depth, back, rel: 0,
+    get(id: number | null) {
+      const key = (id ?? 42) + (depth ? this.rel * 43 : 0);
+      let texture = cache.get(key);
+      if (!texture) {
+        const face = tileCanvas(id, font, 3, back);
+        texture = Texture.from(depth ? raisedTile(id === null ? null : face, back, this.rel) : face);
+        cache.set(key, texture);
+      }
+      return texture;
+    },
+    dispose() {
+      if (depth) cache.forEach(t => t.destroy(true));
+      cache.clear();
+    },
+  };
 }
+type Textures = ReturnType<typeof buildTextures>;
 
 /** Reuses tile sprites across redraws instead of re-creating ~150 per state update
  * (SPEC P11-7). Sprites are reset to defaults when taken from the pool. */
@@ -87,7 +103,7 @@ function poolFor(app: Application): SpritePool {
 }
 
 function tileSprite(tex: Textures, id: number | null, w: number): Sprite {
-  const s = pool.get(tex.get(id === null ? "back" : id)!);
+  const s = pool.get(tex.get(id));
   s.width = w;
   s.height = (w * TILE_H) / TILE_W;
   return s;
@@ -207,13 +223,14 @@ function render(app: Application, tex: Textures, sc: Scene) {
     memories.set(app, mem);
   }
   mem.generation += 1;
-  const g = tableLayout(app.screen.width, app.screen.height, sc.view.hand_size ?? 16);
+  const g = tableLayout(app.screen.width, app.screen.height, sc.view.hand_size ?? 16, tex.depth);
   const me = sc.view.you ?? 0;
   const last = sc.view.last_discard;
 
   for (const p of sc.view.players) {
     const rel = relSeat(p.seat, me);
     const enter = enterTiles(app, mem, p);
+    tex.rel = rel;
     const area = new Container();
     area.x = g.cx;
     area.y = g.cy;
@@ -233,9 +250,19 @@ function render(app: Application, tex: Textures, sc: Scene) {
         enter(flower, i);
       });
     }
-    if (rel !== 0) drawOpponent(area, tex, p, g, rel, enter, sc.selected, sc.dealVisible, sc.view.hand_size);
+    if (!rel) continue;
+    const rack = area.addChild(new Container());
+    if (g.taper && rel === 2) rack.scale.x = .93;
+    if (g.taper && rel !== 2) {
+      const angle = Math.atan(g.taper / g.L);
+      rack.skew.y = rel === 1 ? -angle : angle;
+      rack.scale.x = 1 / Math.cos(angle);
+      rack.y = -g.taper / 2;
+    }
+    drawOpponent(rack, tex, p, g, rel, enter, sc.selected, sc.dealVisible, sc.view.hand_size);
   }
   mem.rivers = sc.view.players.map((p) => p.discards.length);
+  tex.rel = 0;
   drawMyHand(app, mem, stage, tex, sc.view.players[me], sc, g);
   mem.previous = sc.view;
 }
@@ -410,6 +437,7 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
   const selected = useGame((s) => s.selected);
   const legal = useGame((s) => s.legal);
   const locale = useLocale((s) => s.locale);
+  const {depth, back: customBack} = useTableStyle();
   const back = useAccount((s) => s.profile?.equipped.tile_back);
   const dealAnimation = useGame((s) => s.dealAnimation);
   const dealStep = useGame((s) => s.dealStep);
@@ -453,6 +481,7 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
         disconnect?.();
         poolFor(appRef.current).destroy();
         appRef.current.destroy(true, { children: true });
+        texRef.current?.dispose();
         appRef.current = null;
       }
     };
@@ -461,7 +490,9 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
   const redraw = () => {
     const app = appRef.current;
     let tex = texRef.current;
-    if (app && tex && tex.back !== tileBack()) {
+    const style = useTableStyle.getState();
+    if (app && tex && (tex.back !== (style.back ?? tileBack()) || tex.depth !== style.depth)) {
+      tex.dispose();
       tex = texRef.current = buildTextures(fontRef.current); // a new tile back was equipped
     }
     const st = useGame.getState();
@@ -502,7 +533,7 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
 
   useEffect(() => {
     redraw();
-  }, [view, selected, legal, fixed, locale, back, dealAnimation, dealStep]);
+  }, [view, selected, legal, fixed, locale, depth, customBack, back, dealAnimation, dealStep]);
 
-  return <div ref={host} className="absolute inset-0" aria-label="牌桌" role="img" />;
+  return <div ref={host} className="absolute inset-0" style={{filter: depth ? "drop-shadow(0 3px 2px #00171180)" : undefined}} aria-label="牌桌" role="img" />;
 }

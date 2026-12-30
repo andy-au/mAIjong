@@ -5,7 +5,7 @@ export const relSeat = (seat: number, me: number) => (seat - me + 4) % 4;
 export type TableLayout = ReturnType<typeof tableLayout>;
 
 // Reserve the header, racks and controls before subdividing the remaining felt.
-export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16) {
+export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16, depth = false) {
   const compact = W < 740 || H < 560;
   const stacked = W < 700 && H > W;
   const portrait = H > W;
@@ -27,11 +27,12 @@ export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16) {
   const L = Math.max(40, bottom - top - 4);
   const sideW = Math.min(32, L / 17, W * .049);
   const playW = W - 2 * rail;
-  const field = playW - 2 * (sideW * ratio + 9);
+  const taper = depth ? Math.min(W * (portrait ? .024 : .055), L * .15) : 0;
+  const field = playW - 2 * (sideW * ratio + 9 + taper);
   const middle = field * (portrait ? .46 : H < 360 ? .58 : .51);
   const compass = Math.min(132, middle - 6, L * (stacked ? .32 : .39));
   return { W, H, compact, stacked, portrait, panel, handRows, handW, handH, handBottom, footer,
-    L, playW, topW, topSpan, topY, sideW, field, middle, compass,
+    L, taper, playW, topW, topSpan, topY, sideW, field, middle, compass,
     cx: W / 2, cy: top + L / 2 };
 }
 
