@@ -100,7 +100,7 @@ test("All calls use one system Cantonese voice even after voice list changes", a
     speechSynthesis.dispatchEvent(new Event("voiceschanged"));
   });
   const played = () => page.evaluate(()=>sessionStorage.played || "");
-  for (const [button,phrase] of [["試聽九萬","九萬"],["試聽上","上"],["試聽食糊","食滸"]]) {
+  for (const [button,phrase] of [["試聽九萬","九萬"],["試聽上","鞝"],["試聽食糊","食滸"]]) {
     await page.getByText(button,{exact:true}).click();
     await expect.poll(played).toContain("A"+phrase+",");
   }

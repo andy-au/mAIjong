@@ -1,8 +1,8 @@
 import { NUMERALS } from "./tiles";
 
-const spokenSuits = ["萬", "索", "筒"];
+const spokenSuits = ["萬", "索", "同"];
 const calls: Record<string,string> = {
-  PON:"碰", CHI:"上", KONG:"槓", HU:"食滸", TSUMO:"自摸", FLOWER:"補花", TING:"聽牌",
+  PON:"碰", CHI:"鞝", KONG:"槓", HU:"食滸", TSUMO:"自摸", FLOWER:"補花", TING:"聽牌",
 };
 const honors = ["東風","南風","西風","北風","紅中","發財","白板"];
 let enabled: boolean | undefined;
