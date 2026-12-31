@@ -4,7 +4,7 @@ import { Invite } from "@/components/HUD/Invite";
 
 import { useTableScreen } from "@/components/Pwa/TableScreen";
 import { volume, setVolume } from "@/lib/tableVoice";
-import { announce, callsEnabled, setCalls, watchCalls } from "@/lib/cantonese";
+import { callsEnabled, setCalls, watchCalls } from "@/lib/cantonese";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
@@ -272,9 +272,6 @@ export default function RoomPage() {
               </label>
               {callsOn && <>
                 <span role="status" className="px-1 text-xs break-words text-mist">{voiceStatus}</span>
-                <button className="table-top-button px-2" onClick={()=>announce("DISCARD",8)}>試聽九萬</button>
-                <button className="table-top-button px-2" onClick={()=>announce("CHI")}>試聽上</button>
-                <button className="table-top-button px-2" onClick={()=>announce("HU")}>試聽食糊</button>
               </>}
               <label className="flex items-center justify-between px-1 py-2 text-sm">單擊出牌
                 <input type="checkbox" className="size-5 accent-amber-400"

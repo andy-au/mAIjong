@@ -10,6 +10,18 @@ test("Fixed calls preload once and play with no system speech, even with effects
   await page.addInitScript(() => {
     localStorage.setItem("maijong.muted","1");
     localStorage.removeItem("quelong.calls");
+    const Socket = window.WebSocket;
+    window.WebSocket = class extends Socket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        if (String(url).includes("/ws/game/")) window.addEventListener("test-call", event => {
+          const {kind,tile}=(event as CustomEvent).detail;
+          this.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({type:"PLAYER_ACTION",
+            payload:{event:{type:kind,tile,player:1}}})}));
+        });
+      }
+    };
+
     Object.defineProperty(window,"speechSynthesis",{get(){throw Error("No system speech");}});
     const Native = window.AudioContext;
     window.AudioContext = class extends Native {
@@ -39,15 +51,18 @@ test("Fixed calls preload once and play with no system speech, even with effects
   await expect(page.getByText("固定廣東話錄音",{exact:true})).toBeVisible();
   const played = () => page.evaluate(()=>JSON.parse(sessionStorage.played || "[]") as number[]);
   await expect.poll(played).toContain(clips["0"][0]);
-  for (const [button,key] of [["試聽九萬","8"],["試聽上","CHI"],["試聽食糊","HU"]]) {
-    await page.getByText(button,{exact:true}).click();
+  await expect(page.getByRole("button",{name:/試聽/})).toHaveCount(0);
+  for (const key of ["8","CHI","HU"]) {
+    await page.evaluate(key=>window.dispatchEvent(new CustomEvent("test-call",{detail:{
+      kind:key==="8"?"DISCARD":key,tile:key==="8"?8:null,
+    }})),key);
     await expect.poll(played).toContain(clips[key][0]);
   }
   await page.waitForTimeout(1100);
   await page.evaluate(()=>{
     sessionStorage.played="[]";
-    for(const text of ["試聽九萬","試聽上","試聽食糊"])
-      (Array.from(document.querySelectorAll("button")).find(b=>b.textContent===text) as HTMLButtonElement).click();
+    for(const kind of ["DISCARD","CHI","HU"])
+      window.dispatchEvent(new CustomEvent("test-call",{detail:{kind,tile:kind==="DISCARD"?8:null}}));
   });
   await expect.poll(played).toEqual([clips["8"][0],clips.HU[0]]);
   await page.getByLabel("廣東話報牌").uncheck();
@@ -63,6 +78,18 @@ test("Fixed media still plays when Web Audio is blocked and a failed download ca
   await page.route("**"+pack.src,route=>++requests===1 ? route.abort() : route.continue());
   await page.addInitScript(()=>{
     localStorage.removeItem("quelong.calls");
+    const Socket = window.WebSocket;
+    window.WebSocket = class extends Socket {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        if (String(url).includes("/ws/game/")) window.addEventListener("test-call", event => {
+          const {kind,tile}=(event as CustomEvent).detail;
+          this.dispatchEvent(new MessageEvent("message",{data:JSON.stringify({type:"PLAYER_ACTION",
+            payload:{event:{type:kind,tile,player:1}}})}));
+        });
+      }
+    };
+
     Object.defineProperty(window,"AudioContext",{value:class {constructor(){throw new DOMException("Blocked","SecurityError");}}});
     Object.defineProperty(window,"speechSynthesis",{get(){throw Error("No speech");}});
     const play=HTMLMediaElement.prototype.play;
@@ -85,7 +112,7 @@ test("Fixed media still plays when Web Audio is blocked and a failed download ca
   await page.waitForTimeout(3800);
   await page.getByLabel("牌桌選單").click();
   await page.getByLabel("廣東話報牌").check();
-  await page.getByText("試聽九萬",{exact:true}).click();
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent("test-call",{detail:{kind:"DISCARD",tile:8}})));
   await expect.poll(()=>page.evaluate(()=>sessionStorage.fixedMedia)).toBe("1");
   expect(requests).toBeGreaterThan(1);
   expect(errors).toEqual([]);

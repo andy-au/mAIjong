@@ -17,7 +17,7 @@ let playing = false;
 let generation = 0;
 let timer: number | undefined;
 const ready = "固定廣東話錄音";
-const tap = "請點按試聽，啟動報牌聲音。";
+const tap = "請點按畫面，啟動報牌聲音。";
 
 export function callsEnabled() {
   if (enabled !== undefined) return enabled;
@@ -50,7 +50,7 @@ async function prepare() {
     if (callsEnabled()) report?.(blocked ? tap : ready);
     drain();
   } catch {
-    report?.("報牌錄音載入失敗，請檢查網絡後再按試聽。");
+    report?.("報牌錄音載入失敗，請檢查網絡後點按畫面重試。");
   }
 }
 
@@ -155,7 +155,7 @@ function drain() {
         if (generation === id) timer = window.setTimeout(finish, duration * 1000);
       };
       media.onended = finish;
-      media.onerror = () => { report?.("無法播放報牌錄音，請再按試聽。"); finish(); };
+      media.onerror = () => { report?.("無法播放報牌錄音，請點按畫面重試。"); finish(); };
       void media.play().catch(() => {
         if (generation !== id) return;
         release();
