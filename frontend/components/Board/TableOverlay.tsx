@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { TileImage } from "@/components/Hand/TileImage";
-import { useTableStyle, restoreStyle } from "@/lib/tableStyle";
+import { useTableStyle, restoreStyle, tableCloths } from "@/lib/tableStyle";
 import { TABLE_CLOTHS } from "@/lib/cosmetics";
 import { splitLevel, useT } from "@/lib/i18n";
 import type { GameView } from "@/lib/protocol";
@@ -34,16 +34,45 @@ export function useTableLayout(handSize: 13 | 16 = 16): [(el: HTMLElement | null
 export function TableFelt({ g }: { g: TableLayout }) {
   const { depth, cloth: custom } = useTableStyle();
   const cloth = useAccount((s) => s.profile?.equipped.table) ?? "emerald";
-  const [a, b] = TABLE_CLOTHS[custom ?? cloth] ?? TABLE_CLOTHS.emerald;
-  if (depth) return <div data-table-felt aria-hidden="true" className="lacquer">
-    <div className="baize" style={{backgroundColor: b, backgroundImage: `radial-gradient(ellipse at 48% 43%, ${a}, ${b} 80%)`}}>
-      {[0,1,2,3].map(i => <svg key={i} viewBox="0 0 90 90" className="inlay"
-        style={{left: i%2 ? undefined : 10, right: i%2 ? 10 : undefined, top: i<2 ? 10 : undefined,
-          bottom: i<2 ? undefined : 10, transform: `scale(${i%2?-1:1},${i<2?1:-1})`}}>
-        <path stroke="currentColor" fill="none" strokeWidth="1.5" d="M1 88V23H34V10H10V34H23V1H88 M5 63V5H63 M16 16H28V28H16Z M40 5L46 11L52 5 M5 40L11 46L5 52"/>
-      </svg>)}
-    </div>
-  </div>;
+  const [a, b] = tableCloths[custom ?? (depth ? "sandalwood" : cloth)] ?? TABLE_CLOTHS.emerald;
+  if (depth) {
+    const W = g.W, H = g.H;
+    const top = W * (g.portrait ? .07 : .12);
+    const rail = Math.max(7, Math.min(19, W * .016));
+    const shape = (inset: number) => `M ${top+inset},${inset+2} H ${W-top-inset} L ${W-inset},${H-inset-12} Q ${W-inset},${H-inset} ${W-inset-12},${H-inset} H ${inset+12} Q ${inset},${H-inset} ${inset},${H-inset-12} Z`;
+    return <div data-table-felt aria-hidden="true" className="palace-table">
+      <svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} className="absolute inset-0">
+        <defs>
+          <linearGradient id="palace-wood" x2=".25" y2="1">
+            <stop stopColor="#bd4d32"/><stop offset=".18" stopColor="#5e1f17"/>
+            <stop offset=".6" stopColor="#8f3725"/><stop offset="1" stopColor="#431713"/>
+          </linearGradient>
+          <radialGradient id="palace-felt" cx=".48" cy=".25" r=".86">
+            <stop stopColor={a}/><stop offset="1" stopColor={b}/>
+          </radialGradient>
+          <pattern id="palace-grain" width="97" height="7" patternUnits="userSpaceOnUse">
+            <path d="M0 2 Q24 0 48 2 T97 2 M9 6 H73" stroke="#34160e" strokeOpacity=".1" fill="none"/>
+          </pattern>
+          <pattern id="palace-key" width="36" height="15" patternUnits="userSpaceOnUse">
+            <path d="M0 14V1H28V11H8V5H20V8" stroke="#edba64" strokeWidth="1" fill="none" opacity=".5"/>
+          </pattern>
+          <filter id="palace-shadow" x="-.1" y="-.1" width="1.2" height="1.3">
+            <feDropShadow dy="6" stdDeviation="5" floodOpacity=".65"/>
+          </filter>
+        </defs>
+        <path d={shape(1)} fill="url(#palace-wood)" stroke="#daa366" strokeWidth="2" filter="url(#palace-shadow)"/>
+        <path d={shape(rail*.65)} fill="none" stroke="#e4a25b" strokeOpacity=".5"/>
+        <path d={shape(rail)} fill="url(#palace-felt)" stroke="#542b1b" strokeWidth="4"/>
+        <path d={shape(rail)} fill="url(#palace-grain)"/>
+        <path d={shape(rail+6)} fill="none" stroke="#78512e" strokeWidth="1.3" opacity=".7"/>
+        <path d={shape(rail+10)} fill="none" stroke="#f7dc9c" strokeWidth="1" opacity=".55"/>
+        <path d={`M20 ${H-rail*.65} H${W-20}`} stroke="url(#palace-key)" strokeWidth="13"/>
+        {[0,1,2,3].map(i=><g key={i} transform={`translate(${i%2 ? W-(i<2 ? top : 0)-rail-13 : (i<2 ? top : 0)+rail+13},${i<2 ? rail+15 : H-rail-17}) scale(${i%2?-1:1},${i<2?1:-1})`}>
+          <path d="M0 67V0H67 M5 55V5H55 M0 20H30V30H20V0 M10 10H20V20H10Z M37 5L43 11L49 5" fill="none" stroke="#79512f" strokeWidth="2" opacity=".6"/>
+        </g>)}
+      </svg>
+    </div>;
+  }
   const rim = 3;
   return (
     <div data-table-felt aria-hidden="true" className="pointer-events-none absolute rounded-[20px] border border-[#b99755]"

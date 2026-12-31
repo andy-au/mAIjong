@@ -2,9 +2,9 @@
 
 import { useRef } from "react";
 import { Palette, X } from "lucide-react";
-import { TABLE_CLOTHS, WIN_EFFECTS } from "@/lib/cosmetics";
+import { WIN_EFFECTS } from "@/lib/cosmetics";
 import { TILE_BACKS, tileBack, type TileBack } from "@/lib/tilePainter";
-import { changeStyle, finishes, useTableStyle } from "@/lib/tableStyle";
+import { changeStyle, finishes, tableCloths, useTableStyle } from "@/lib/tableStyle";
 import { useAccount } from "@/store/accountStore";
 
 export function TableStyleButton({onClose}: {onClose?: () => void}) {
@@ -27,9 +27,9 @@ export function TableStyleButton({onClose}: {onClose?: () => void}) {
       </div>
       <h3>桌布</h3>
       <div className="style-options">
-        {Object.entries(TABLE_CLOTHS).map(([id,colors],i)=><button key={id}
-          aria-pressed={(style.cloth ?? equipped?.table ?? "emerald") === id} onClick={()=>changeStyle({cloth:id})}>
-          <i style={{background:`linear-gradient(145deg,${colors})`}}/>{["翠玉","深海","酒紅","紫晶"][i]}</button>)}
+        {Object.entries(tableCloths).map(([id,colors],i)=><button key={id}
+          aria-pressed={(style.cloth ?? (style.depth ? "sandalwood" : equipped?.table ?? "emerald")) === id} onClick={()=>changeStyle({cloth:id})}>
+          <i style={{background:`linear-gradient(145deg,${colors})`}}/>{["檀金","翠玉","深海","酒紅","紫晶"][i]}</button>)}
       </div>
       <h3>牌背</h3>
       <div className="style-options">

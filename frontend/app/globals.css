@@ -373,3 +373,18 @@ select::-ms-expand {
 @media (prefers-reduced-motion:reduce) {
   .victory-ring,.mix-tile,.animate-burst { display:none; }
 }
+
+.palace-table {
+  position:absolute; inset:0; pointer-events:none; overflow:hidden;
+  background:radial-gradient(ellipse at 50% 0,#613b24,#28160f 65%,#140e0b);
+}
+.palace-table ~ * [data-seat-panel] {
+  background:linear-gradient(#573529,#321b16);
+  border:1px solid #c29a58; color:#fff4d4;
+  box-shadow:inset 0 1px 0 #f4ce9144,0 3px 0 #20120d,0 4px 8px #0006;
+}
+.palace-table ~ * [data-dice-compass] {
+  background:radial-gradient(ellipse at top,#67422c,#2d1b16);
+  border-color:#c2a56a;
+  box-shadow:inset 0 0 0 2px #8b5730,0 1px 0 1px #f6d494,0 4px 0 1px #573722,0 7px 10px #49281066;
+}
