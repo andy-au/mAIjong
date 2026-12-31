@@ -129,3 +129,27 @@ def test_quick_match_compares_game_options(client):
         return res.json()["room"]["room_id"]
 
     assert join("half") != join("full")
+
+
+@pytest.mark.parametrize(("size", "mode"), [(13, "none"), (16, "renew")])
+def test_old_match_adopts_pass_policy_at_next_hand(size, mode):
+    import asyncio
+
+    from backend.ws.hub import Room, RoomConfig
+    from engine.match import new_match
+
+    async def run():
+        room = Room("test", "ABC123", "PRIVATE", RoomConfig(hand_size=size, time_limit=None), None)
+        room.match = new_match(rules=ScoringRules.from_snapshot({"hand_size": size}))
+        assert room.match.rules.pass_mode == "legacy"
+        for seat in range(4):
+            room.join(None, f"Guest{seat}", seat)
+        room.status = "IN_GAME"
+        try:
+            await room._new_hand()
+            assert room.game.rules.pass_mode == mode
+            assert ScoringRules.from_snapshot(room.snapshot()["match"]["rules"]).pass_mode == mode
+        finally:
+            await room.close()
+
+    asyncio.run(run())

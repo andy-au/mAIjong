@@ -13,13 +13,13 @@ def test_pass_win_reason_follows_lock_and_is_private():
               wall="6s 東南西北中發白東南西北")
     s = act(s, 0, A.DISCARD, "6s")
     s = act(s, 1, A.PASS)
-    reason = {"code": "PASS_WIN", "self_draw_blocked": True}
+    reason = {"code": "PASS_WIN", "self_draw_blocked": True, "renewal": "winning_draw"}
     assert reason in masked_state(s, 1)["action_restrictions"]
     assert reason not in masked_state(s, 0)["action_restrictions"]
     assert masked_state(s, None)["action_restrictions"] == []
     assert A.HU not in {a.type for a in get_legal_actions(s, 1)}
     s = act(s, 1, A.DISCARD, "6s")
-    assert reason not in action_restrictions(s, 1)
+    assert {**reason, "renewal": "await_draw"} in action_restrictions(s, 1)
 
 
 def test_concealed_kong_does_not_clear_pass_win_reason():

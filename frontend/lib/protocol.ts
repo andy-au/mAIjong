@@ -55,7 +55,7 @@ export interface HandResult {
 }
 
 export type ActionRestriction =
-  | {code: "PASS_WIN"; self_draw_blocked: boolean}
+  | {code: "PASS_WIN"; self_draw_blocked: boolean; renewal?: "winning_draw" | "await_draw"}
   | {code: "PASS_PON" | "EXPOSED_KONG_DRAW"}
   | {code: "CALLED_DISCARD"; tiles: number[]}
   | {code: "MIN_POINTS"; actual: number; required: number; unit: "faan" | "tai"};

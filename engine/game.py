@@ -96,6 +96,8 @@ class GameState:
     # Scored as 天聽 (dealer) / 地聽 (the others) by the rules profile.
     deal_tenpai: list[bool] = field(default_factory=lambda: [False] * 4)
     passed_win: list[bool] = field(default_factory=lambda: [False] * 4)
+    # A renewed lock needs a normal wall draw before a discard can clear it.
+    pass_needs_draw: list[bool] = field(default_factory=lambda: [False] * 4)
     last_draw_is_haidi: bool = False
     last_discard_is_haidi: bool = False
     rob_kong: tuple[int, int] | None = None  # (kong player, tile)
@@ -429,11 +431,12 @@ def _forbidden_discards(s: GameState) -> set[int]:
 
 
 def _can_self_win(s: GameState, p: int) -> bool:
-    if (
-        s.after_call is not None
-        or s.no_self_win
-        or (s.pass_lock[p] and _pass_blocks_win(s, p))
-    ):
+    return not (s.pass_lock[p] and _pass_blocks_win(s, p)) and _winning_draw(s, p)
+
+
+def _winning_draw(s: GameState, p: int) -> bool:
+    """Check all self-win conditions except the pass lock."""
+    if s.after_call is not None or s.no_self_win:
         return False
     if not _complete(s, _counts(s, p), len(s.melds[p])):
         return False
@@ -442,6 +445,12 @@ def _can_self_win(s: GameState, p: int) -> bool:
         return True
     # the hand must reach the minimum with the tile it is waiting on
     return any(_meets_min_tai(s, ctx) for ctx in _self_win_ctxs(s, p))
+
+
+def _renews_pass(s: GameState, p: int) -> bool:
+    return (s.rules.pass_mode == "renew" and s.pass_lock[p] and _pass_blocks_win(s, p)
+            and s.phase is Phase.DISCARD and s.turn == p and s.last_draw is not None
+            and _winning_draw(s, p))
 
 
 def action_restrictions(s: GameState, p: int) -> list[dict[str, Any]]:
@@ -454,7 +463,12 @@ def action_restrictions(s: GameState, p: int) -> list[dict[str, Any]]:
         return []
     out: list[dict[str, Any]] = []
     if s.pass_lock[p]:
-        out.append({"code": "PASS_WIN", "self_draw_blocked": _pass_blocks_win(s, p)})
+        reason = {"code": "PASS_WIN", "self_draw_blocked": _pass_blocks_win(s, p)}
+        if _renews_pass(s, p):
+            reason["renewal"] = "winning_draw"
+        elif s.pass_needs_draw[p]:
+            reason["renewal"] = "await_draw"
+        out.append(reason)
     if s.pon_lock[p]:
         out.append({"code": "PASS_PON"})
     own_turn = s.phase is Phase.DISCARD and s.turn == p
@@ -586,15 +600,17 @@ def declare_bao(state: GameState, bao_player: int, target: int) -> GameState:
 
 
 def _apply_turn(s: GameState, p: int, a: Action, events: list[dict[str, Any]]) -> None:
-    could_win = _can_self_win(s, p)
     if a.type is ActionType.HU:
         _win_self_draw(s, p, events)
         return
-    if could_win:  # passing on a self-drawn win (過水)
+    renew = a.tile == s.last_draw and _renews_pass(s, p)
+    if s.rules.pass_mode != "none" and _can_self_win(s, p):
         s.pass_lock[p] = True
         s.passed_win[p] = True
     if a.type in (ActionType.DISCARD, ActionType.TING):
         assert a.tile is not None
+        if renew:
+            s.pass_needs_draw[p] = True
         _discard(s, p, a.tile, a.type is ActionType.TING, events)
     elif a.type is ActionType.KONG:
         assert a.tile is not None
@@ -615,7 +631,7 @@ def _discard(
         s.declared_ting[p] = True
         s.earth_ting[p] = s.n_discards[p] == 1 and not s.melds[p]
         s.migi[p] = migi_eligible
-    s.pass_lock[p] = False  # 過水 lifts once the player discards (OQ-01)
+    s.pass_lock[p] = s.pass_needs_draw[p]
     s.after_call = None
     s.no_self_win = False
     s.last_draw = None
@@ -684,6 +700,8 @@ def _resolve_responses(s: GameState, events: list[dict[str, Any]]) -> None:
             _win_on_discard(s, _closest(d, hu), d, t, events)
         return
     for q, opts in pending.items():
+        if s.rules.pass_mode == "none":
+            continue
         chosen = resp[q]
         if Action(ActionType.HU) in opts:
             s.pass_lock[q] = True
@@ -784,9 +802,10 @@ def _resolve_rob_kong(s: GameState, events: list[dict[str, Any]]) -> None:
         s.hands[p] = remove_tiles(s.hands[p], t)
         _win_on_discard(s, winner, p, t, events, rob_kong=True)
         return
-    for q in pending:
-        s.pass_lock[q] = True
-        s.passed_win[q] = True
+    if s.rules.pass_mode != "none":
+        for q in pending:
+            s.pass_lock[q] = True
+            s.passed_win[q] = True
     _finish_added_kong(s, p, t, events)
 
 
@@ -807,6 +826,7 @@ def _draw(s: GameState, p: int, source: Source, events: list[dict[str, Any]]) ->
         is_last = s.drawable() == 0
         if source is Source.WALL:
             s.n_draws[p] += 1
+            s.pass_needs_draw[p] = False  # still locked until the ensuing discard
         if tiles.is_flower(t):
             s.flowers[p].append(t)
             _emit(s, events, "FLOWER", p, t)

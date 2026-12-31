@@ -19,6 +19,7 @@ class Ruleset:
     agent: str
     match_fields: tuple[str, ...]
     version: int = 1
+    pass_mode: Literal["none", "renew"] = "none"
     allow_chi: bool = True
     center_claim: bool = False
     orphans: bool = False

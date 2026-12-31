@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from engine import tiles
 from engine.hand import Meld, MeldType, meld_counts
@@ -110,6 +110,17 @@ class ScoringRules(RulesetBinding):
 
     ruleset: str = ""
     ruleset_version: int = 0
+    pass_mode: Literal["none", "renew", "legacy"] | None = None
+
+    def __post_init__(self) -> None:
+        RulesetBinding.__post_init__(self)
+        if self.pass_mode is None:
+            object.__setattr__(self, "pass_mode", self.variant.pass_mode)
+
+    @classmethod
+    def from_snapshot(cls, data: dict[str, Any]) -> ScoringRules:
+        # Old action logs were recorded under discard-only release for both games.
+        return cls(**{"pass_mode": "legacy", **data})
 
     def to_dict(self) -> dict[str, Any]:
         return {**asdict(self), "hk_custom_points": list(self.hk_custom_points)}

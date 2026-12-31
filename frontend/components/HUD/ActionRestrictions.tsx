@@ -8,7 +8,10 @@ import {useGame} from "@/store/gameStore";
 
 export function restrictionText(reason: ActionRestriction) {
   switch (reason.code) {
-    case "PASS_WIN": return reason.self_draw_blocked
+    case "PASS_WIN":
+      if (reason.renewal === "winning_draw") return "過水中，這張牌不能自摸。若打出這張牌，要再過一圈，等下次正常摸牌並出牌後才解除。";
+      if (reason.renewal === "await_draw") return "過水延長一圈，暫時不能胡牌或自摸。下次正常摸牌並出牌後才解除，吃碰、槓牌或補花都不會提早解除。";
+      return reason.self_draw_blocked
       ? "過水中，暫時不能胡牌或自摸。自己打出一張牌後解除；槓牌、補花不會解除。"
       : "過水中，暫時不能胡別人打出的牌，自摸仍可。自己打出一張牌後解除。";
     case "PASS_PON": return "過水碰中，暫時不能碰任何牌。輪到自己正常摸牌後解除。";

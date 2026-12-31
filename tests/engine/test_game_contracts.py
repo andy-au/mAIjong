@@ -90,15 +90,13 @@ def test_bao_is_refused_once_the_hand_is_over() -> None:
         declare_bao(s, 0, 2)
 
 
-def test_passing_on_a_self_drawn_win_locks_the_player_out() -> None:
-    """過水: a player who could win but discards may not win on the next turn."""
+def test_hong_kong_declining_a_self_draw_does_not_lock() -> None:
     s = build(["123m 456m 789p 111s 5p5p", FILLER[:13], FILLER[:13], FILLER[:13]],
               turn=0, last_draw="5p")
     assert A.HU in {a.type for a in get_legal_actions(s, 0)}
     s, _ = apply_action(s, 0, Action(A.DISCARD, P("1m")[0]))
-    # the lock lifts once the tile is discarded, but the 過水 is remembered
     assert s.pass_lock[0] is False
-    assert s.passed_win[0] is True
+    assert s.passed_win[0] is False
 
 
 def test_a_hong_kong_player_with_flowers_wins_on_them() -> None:

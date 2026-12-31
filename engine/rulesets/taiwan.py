@@ -54,7 +54,7 @@ class Taiwan(Ruleset):
 
 TAIWAN = Taiwan(
     id="taiwan", label="台灣十六張", hand_size=16, unit="tai",
-    settings="taiwan", agent="taiwan", center_claim=True,
+    settings="taiwan", agent="taiwan", center_claim=True, pass_mode="renew",
     reserve=WALL_RESERVE, reserve_on_kong=True, block_exposed_kong_win=True,
     last_no_calls=3, repeat_dealer=True, winds_from_break=True, flower_wins="taiwan",
     flower_replacement_bonus=True, earthly_after_call=True,

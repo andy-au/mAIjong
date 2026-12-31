@@ -27,7 +27,7 @@ def _header(records: list[dict[str, Any]]) -> tuple[dict[str, Any], list[list[in
 def _start(meta: dict[str, Any]) -> GameState:
     """The position the recorded actions start from."""
     try:
-        rules = ScoringRules(**meta["rules"]) if meta.get("rules") else ScoringRules()
+        rules = ScoringRules.from_snapshot(meta.get("rules") or {})
     except (TypeError, ValueError) as exc:
         raise ReplayError(f"Invalid replay rules: {exc}") from exc
     if meta.get("scenario"):

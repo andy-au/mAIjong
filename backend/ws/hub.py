@@ -102,6 +102,10 @@ class RoomConfig(RulesetBinding):
         super().__post_init__()
         self.hk_custom_points = tuple(self.hk_custom_points)
 
+    @property
+    def pass_mode(self) -> str:
+        return self.variant.pass_mode
+
     def scoring_rules(self) -> ScoringRules:
         fields = ScoringRules.__dataclass_fields__
         return ScoringRules(**{name: getattr(self, name) for name in fields})
@@ -442,6 +446,9 @@ class Room:
 
     async def _new_hand(self) -> None:
         assert self.match is not None
+        if self.match.rules.pass_mode == "legacy":
+            # Finish restored hands under their recorded rules, then adopt current policy.
+            self.match.rules = dataclasses.replace(self.match.rules, pass_mode=None)
         self.bao_decls.clear()
         self.result_confirmed.clear()
         self.result_deadline = None
@@ -1228,7 +1235,7 @@ class Room:
                                                           or st.user_id == self.host_id)), None)
         m = snap["match"]
         if m is not None:
-            self.match = MatchState(**{**m, "rules": Rules(**m["rules"])})
+            self.match = MatchState(**{**m, "rules": Rules.from_snapshot(m["rules"])})
         self.hand_seed = snap["hand_seed"]
         self.result_confirmed = set(snap.get("result_confirmed") or [])
         self.result_deadline = snap.get("result_deadline")

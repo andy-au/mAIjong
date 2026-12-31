@@ -22,7 +22,7 @@ for(const [width,height] of [[390,844],[844,390]])test(`private restriction expl
     };
   });
   const api="http://localhost:8010/api/v1/rooms";
-  const {room_id}=await(await request.post(api,{data:{type:"PRIVATE",config:{hand_size:13,bot_levels:[null,1,1,1],time_limit:null}}})).json();
+  const {room_id}=await(await request.post(api,{data:{type:"PRIVATE",config:{hand_size:16,bot_levels:[null,1,1,1],time_limit:null}}})).json();
   await page.goto("/room/"+room_id);
   await page.getByLabel("暱稱").fill("規則測試");
   await page.getByRole("button",{name:"入座"}).click();
@@ -36,6 +36,10 @@ for(const [width,height] of [[390,844],[844,390]])test(`private restriction expl
   const dialog=page.getByRole("dialog",{name:"操作限制",exact:true});
   await expect(dialog).toContainText("槓牌、補花不會解除");
   await expect(dialog).toContainText("輪到自己正常摸牌後解除");
+  await update([{code:"PASS_WIN",self_draw_blocked:true,renewal:"winning_draw"}]);
+  await expect(dialog).toContainText("要再過一圈");
+  await update([{code:"PASS_WIN",self_draw_blocked:true,renewal:"await_draw"}]);
+  await expect(dialog).toContainText("下次正常摸牌並出牌後才解除");
   await page.getByLabel("關閉操作限制").click();
   await update([{code:"MIN_POINTS",actual:2,required:3,unit:"faan"}]);
   await page.getByRole("button",{name:"操作限制：未達起糊",exact:true}).click();

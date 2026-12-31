@@ -112,7 +112,7 @@ def test_chi_and_kuikae_restriction():  # E11
     assert A.HU not in legal_types(s, 1) and A.KONG not in legal_types(s, 1)
 
 
-def test_pass_on_win_locks_until_own_discard():  # E09 過水
+def test_pass_on_win_renews_when_discarding_the_winning_draw():  # E09 過水
     s = build(["6s 123m 456m 789m 111p 東東 中", TENPAI_6S, "123456789p 1s1s 2s2s 中中 發",
                "1p 2p 3p 4p 5p 7p 8p 9p 1m 1m 2m 2m 3m 3m 中 白"],
               wall="6s 東南西北中發白東南西北")
@@ -123,7 +123,7 @@ def test_pass_on_win_locks_until_own_discard():  # E09 過水
     assert s.turn == 1 and s.last_draw == P("6s")[0]
     assert A.HU not in legal_types(s, 1)
     s = act(s, 1, A.DISCARD, "6s")
-    assert not s.pass_lock[1]
+    assert s.pass_lock[1] and s.pass_needs_draw[1]
 
 
 def test_pon_pass_lock_same_go_around():  # E10 過水碰
@@ -262,3 +262,92 @@ def test_heavenly_hand():
     s = act(s, 0, A.HU)
     ids = {i["id"] for i in s.result["tai_breakdown"]}
     assert "T15" in ids
+
+
+def _after_passing_6s(wall, rules=None):
+    s = build(["6s 123m 456m 789m 222p 東東 中", TENPAI_6S, FILLER, FILLER],
+              wall=wall + " 123456789p", rules=rules or ScoringRules())
+    s = act(s, 0, A.DISCARD, "6s")
+    return act(s, 1, A.PASS)
+
+
+def _discard_and_skip(s, tile):
+    s = act(s, s.turn, A.DISCARD, tile)
+    while s.phase is Phase.RESPONSE:
+        s = act(s, acting_players(s)[0], A.PASS)
+    return s
+
+
+def test_renewed_pass_blocks_ron_until_next_draw_and_discard():
+    s = _after_passing_6s("6s 6s 2m 3m 4m 6s")
+    s = act(s, 1, A.DISCARD, "6s")
+    s = act(s, 2, A.DISCARD, "6s")
+    assert A.HU not in legal_types(s, 1) and s.pass_lock[1]
+    s = _discard_and_skip(s, "2m")
+    s = _discard_and_skip(s, "3m")
+    assert s.turn == 1 and s.pass_lock[1] and not s.pass_needs_draw[1]
+    s = _discard_and_skip(s, "4m")
+    assert not s.pass_lock[1]
+    s = act(s, 2, A.DISCARD, "6s")
+    assert A.HU in legal_types(s, 1)
+
+
+def test_renewed_pass_cannot_be_cleared_by_pon():
+    s = _after_passing_6s("6s 1p 2m")
+    s = act(s, 1, A.DISCARD, "6s")
+    s = act(s, 2, A.DISCARD, "1p")
+    s = act(s, 1, A.PON)
+    s = act(s, 1, A.DISCARD, "5s")
+    assert s.pass_needs_draw[1] and s.pass_lock[1]
+
+
+def test_pass_does_not_renew_on_an_ordinary_draw_or_different_discard():
+    for drawn, discarded in [("2s", "2s"), ("6s", "5s")]:
+        s = _after_passing_6s(drawn)
+        s = act(s, 1, A.DISCARD, discarded)
+        assert not s.pass_lock[1]
+    legacy = ScoringRules.from_snapshot({"hand_size": 16})
+    s = _after_passing_6s("6s", legacy)
+    assert not act(s, 1, A.DISCARD, "6s").pass_lock[1]
+
+
+def test_hong_kong_no_pass_lock_for_win_self_draw_or_pon():
+    rules = ScoringRules(ruleset="hong_kong")
+    waiting = "123m 456m 789m 111m 東"
+    for seat in (1, 2):
+        hands = ["東 123m 456m 789m 111p 中", FILLER, FILLER, FILLER]
+        hands[seat] = waiting
+        s = build(hands, wall="東 123456789p", rules=rules)
+        s = act(s, 0, A.DISCARD, "東")
+        assert A.HU in legal_types(s, seat)
+        for p in list(acting_players(s)):
+            s = act(s, p, A.PASS)
+        assert not s.pass_lock[seat] and not s.passed_win[seat]
+        if seat == 2:
+            s = act(s, 1, A.DISCARD, "東")
+        assert A.HU in legal_types(s, seat)
+
+    s = build(["9s 123m 456m 789m 111p 中", FILLER, "99s 123p 456p 789p 東白", FILLER],
+              wall="9s 123456789p", rules=rules)
+    s = act(s, 0, A.DISCARD, "9s")
+    assert A.PON in legal_types(s, 2)
+    s = act(s, 2, A.PASS)
+    assert not s.pon_lock[2]
+    s = act(s, 1, A.DISCARD, "9s")
+    assert A.PON in legal_types(s, 2)
+
+
+def test_renewal_only_applies_to_an_existing_lock():
+    s = build([TENPAI_6S + " 6s", FILLER, FILLER, FILLER], last_draw="6s")
+    assert A.HU in legal_types(s, 0)
+    s = act(s, 0, A.DISCARD, "6s")
+    assert not s.pass_lock[0] and not s.pass_needs_draw[0]
+
+
+def test_another_blocked_winning_draw_extends_the_lock_again():
+    s = _after_passing_6s("6s 2m 3m 4m 6s")
+    for tile in ("6s", "2m", "3m", "4m"):
+        s = _discard_and_skip(s, tile)
+    assert s.turn == 1 and A.HU not in legal_types(s, 1)
+    s = act(s, 1, A.DISCARD, "6s")
+    assert s.pass_lock[1] and s.pass_needs_draw[1]
