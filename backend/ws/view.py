@@ -6,7 +6,14 @@ from typing import Any
 
 from engine import tiles
 from engine.actions import ActionType
-from engine.game import GameState, Phase, _ligu_waits, acting_players, get_legal_actions
+from engine.game import (
+    GameState,
+    Phase,
+    _ligu_waits,
+    acting_players,
+    action_restrictions,
+    get_legal_actions,
+)
 from engine.hand import MeldType, meld_counts
 from engine.hu import thirteen_orphans_waits
 from engine.shanten import shanten_after_discards
@@ -68,6 +75,7 @@ def masked_state(s: GameState, seat: int | None, reveal_all: bool = False) -> di
         "bao": {str(target): payer for target, payer in s.bao.items()},
         "players": players,
         "you": seat,
+        "action_restrictions": action_restrictions(s, seat) if seat is not None else [],
         "result": s.result,
     }
 

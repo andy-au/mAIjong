@@ -472,6 +472,51 @@ def _can_self_win(s: GameState, p: int) -> bool:
     return any(_meets_min_tai(s, ctx) for ctx in _self_win_ctxs(s, p))
 
 
+def action_restrictions(s: GameState, p: int) -> list[dict[str, Any]]:
+    """Explain private restrictions using the same gates as legal actions.
+
+    This is advisory data only. It never changes actions, scoring or locks.
+    The view layer must only send these reasons to the affected seat.
+    """
+    if s.phase is Phase.ENDED:
+        return []
+    out: list[dict[str, Any]] = []
+    if s.pass_lock[p]:
+        out.append({"code": "PASS_WIN", "self_draw_blocked": _pass_blocks_win(s, p)})
+    if s.pon_lock[p]:
+        out.append({"code": "PASS_PON"})
+    own_turn = s.phase is Phase.DISCARD and s.turn == p
+    if own_turn and s.after_call is not None:
+        out.append({"code": "CALLED_DISCARD", "tiles": sorted(_forbidden_discards(s))})
+    if own_turn and s.no_self_win:
+        out.append({"code": "EXPOSED_KONG_DRAW"})
+    minimum = s.rules.hk_min_faan if s.rules.hand_size == 13 else _rule(s, "min_tai", 0)
+    if not minimum:
+        return out
+    contexts: list[WinContext] = []
+    counts = _counts(s, p)
+    n_melds = len(s.melds[p])
+    if own_turn and s.after_call is None and not s.no_self_win and _complete(s, counts, n_melds):
+        contexts = _self_win_ctxs(s, p)
+    elif s.phase is Phase.RESPONSE and s.last_discard and s.last_discard[0] != p:
+        discarder, tile = s.last_discard
+        counts[tile] += 1
+        if _complete(s, counts, n_melds):
+            contexts = [_discard_win_ctx(s, p, discarder, tile)]
+    elif s.phase is Phase.ROB_KONG and s.rob_kong and s.rob_kong[0] != p:
+        declarer, tile = s.rob_kong
+        counts[tile] += 1
+        if _complete(s, counts, n_melds):
+            contexts = [_ctx_with_tile(
+                s, p, tile, loser=declarer, tile_from_other=True, rob_kong=True)]
+    if contexts:
+        actual = max(score_hand(ctx, get_profile(s.rules.profile)).tai for ctx in contexts)
+        if actual < minimum:
+            out.append({"code": "MIN_POINTS", "actual": actual, "required": minimum,
+                        "unit": "faan" if s.rules.hand_size == 13 else "tai"})
+    return out
+
+
 def _turn_actions(s: GameState, p: int) -> list[Action]:
     counts = _counts(s, p)
     n_melds = len(s.melds[p])

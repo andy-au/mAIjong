@@ -54,7 +54,15 @@ export interface HandResult {
   bao_by?: number | null;
 }
 
+export type ActionRestriction =
+  | {code: "PASS_WIN"; self_draw_blocked: boolean}
+  | {code: "PASS_PON" | "EXPOSED_KONG_DRAW"}
+  | {code: "CALLED_DISCARD"; tiles: number[]}
+  | {code: "MIN_POINTS"; actual: number; required: number; unit: "faan" | "tai"};
+
 export interface GameView {
+  /** Only the current seat's restrictions; never another player's hand details. */
+  action_restrictions?: ActionRestriction[];
   game_id: string;
   hand_size?: 13 | 16;
   phase: "DISCARD" | "RESPONSE" | "ROB_KONG" | "ENDED";

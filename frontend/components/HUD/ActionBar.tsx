@@ -1,4 +1,5 @@
 "use client";
+import { ActionRestrictions } from "./ActionRestrictions";
 
 import { chiOrder } from "@/lib/chi";
 
@@ -58,6 +59,7 @@ export function ActionBar() {
 
   return (
     <div className="flex flex-wrap items-end justify-end gap-1.5 sm:gap-3" role="group" aria-label={t("可執行的動作")}>
+      <ActionRestrictions />
       {chiChoices.length > 0 ? chiChoices.map((action) => (
         <button key={action.action_type} type="button"
           onClick={() => act(action)}
