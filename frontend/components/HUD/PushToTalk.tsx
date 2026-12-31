@@ -86,9 +86,17 @@ export function PushToTalk({ compact = false }: { compact?: boolean }) {
 
   useEffect(() => {
     if (!window.AudioContext) { setError("此瀏覽器不支援語音"); return; }
-    const ctx = new AudioContext();
+    let ctx: AudioContext | undefined;
+    let detach: () => void;
+    try {
+      ctx = new AudioContext();
+      detach = listen(ctx, liveSeat => useGame.setState({ liveSeat }));
+    } catch {
+      if (ctx) void ctx.close().catch(() => undefined);
+      setError("此瀏覽器暫時無法啟動語音");
+      return;
+    }
     context.current = ctx;
-    const detach = listen(ctx, liveSeat => useGame.setState({ liveSeat }));
     ctx.onstatechange = () => {
       setBlocked(ctx.state !== "running");
       if (ctx.state !== "running") useGame.setState({ liveSeat: null });
@@ -111,7 +119,9 @@ export function PushToTalk({ compact = false }: { compact?: boolean }) {
 
   useEffect(() => {
     if (!context.current || seat === null || !sender || typeof RTCPeerConnection === "undefined") return;
-    const peers = voiceMesh(context.current, seat, stream.current);
+    let peers: ReturnType<typeof voiceMesh>;
+    try { peers = voiceMesh(context.current, seat, stream.current); }
+    catch { return; }
     mesh.current = peers;
     return () => { peers.close(); mesh.current = null; };
   }, [seat, sender]);

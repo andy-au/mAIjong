@@ -22,11 +22,13 @@ export function callsEnabled() {
 
 // Keep the same system voice even if the browser later reorders its voice list.
 function findVoice() {
+  try {
   const voices = window.speechSynthesis?.getVoices().filter(v =>
     /^(yue|zh[-_]HK|zh[-_]Hant[-_]HK)(?:[-_]|$)/i.test(v.lang)) ?? [];
   return voices.find(v => v.voiceURI === voice?.voiceURI && v.name === voice?.name)
     ?? voices.find(v => v.localService && v.default)
     ?? voices.find(v => v.localService) ?? voices[0];
+  } catch { return undefined; }
 }
 
 const missing = "找不到系統粵語，請在裝置設定加入廣東話語音。";
@@ -54,14 +56,14 @@ export function watchCalls(onStatus: (message: string) => void) {
       resume();
     }
   };
-  synth?.addEventListener("voiceschanged", refresh);
+  try { synth?.addEventListener("voiceschanged", refresh); } catch {}
   document.addEventListener("visibilitychange", visibility);
   window.addEventListener("pointerdown", resume);
   window.addEventListener("keydown", resume);
   window.addEventListener("pageshow", visibility);
   refresh();
   return () => {
-    synth?.removeEventListener("voiceschanged", refresh);
+    try { synth?.removeEventListener("voiceschanged", refresh); } catch {}
     document.removeEventListener("visibilitychange", visibility);
     window.removeEventListener("pointerdown", resume);
     window.removeEventListener("keydown", resume);
@@ -77,7 +79,7 @@ function release(cancel: boolean) {
   if (!speech) return;
   speech.onstart = speech.onerror = speech.onend = null;
   speech = undefined;
-  if (cancel) window.speechSynthesis?.cancel();
+  if (cancel) { try { window.speechSynthesis?.cancel(); } catch {} }
 }
 
 export function stopCalls() {

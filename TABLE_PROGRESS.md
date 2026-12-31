@@ -20,3 +20,4 @@
 - Use one system Cantonese voice for every call and add chi and win previews
 - Use 鞝 and 同 for system speech while retaining 食滸 and the visible tile names
 - Recover stalled Cantonese speech and serialize rapid table calls on a single system voice
+- Ship browser API guards and recoverable error screen separately from the deferred 2.5D UI
