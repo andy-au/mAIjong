@@ -81,6 +81,7 @@ interface GameState {
   rtcSeat: number | null;
   liveSeat: number | null;
   voicePlayingSeat: number | null;
+  resultHidden: boolean;
   win: WinPayload | null;
   drawn: boolean;
   /** ROUND_DRAW details: who was ready and who had declared */
@@ -118,6 +119,7 @@ interface GameState {
   declareBao: (target: number) => void;
   closeHint: () => void;
   dismissResult: () => void;
+  showResult: () => void;
   confirmResult: () => void;
   rematch: () => void;
   reset: () => void;
@@ -181,6 +183,7 @@ const initial = {
   rtcSeat: null,
   liveSeat: null,
   voicePlayingSeat: null,
+  resultHidden: false,
   win: null,
   drawn: false,
   drawInfo: null,
@@ -208,7 +211,8 @@ export const useGame = create<GameState>((set, get) => ({
   finishDeal: () => set({ dealAnimation: null, dealStep: 5 }),
   reset: () => set({ ...initial }),
   select: (selected) => set({ selected }),
-  dismissResult: () => set({ win: null, drawn: false, drawInfo: null }),
+  dismissResult: () => set({ resultHidden: true }),
+  showResult: () => set({ resultHidden: false }),
   confirmResult: () => {
     const { seat, resultRequired, resultConfirmed, nextHandAt, sender, resultFinal, renewalOpen } = get();
     if (seat !== null && nextHandAt !== null && resultRequired.includes(seat)
@@ -260,7 +264,7 @@ export const useGame = create<GameState>((set, get) => ({
         const room = get().room;
         useAccount.getState().resetHandRewards();
         set({
-          effects: [], win: null, drawn: false, drawInfo: null, nextHandAt: null,
+          effects: [], resultHidden: false, win: null, drawn: false, drawInfo: null, nextHandAt: null,
           resultRequired: [], resultConfirmed: [], resultFinal: false,
           renewalOpen: false, hostSeat: null, log: [], gameEnd: null,
           dealAnimation: null, dealStep: 0,
@@ -301,10 +305,10 @@ export const useGame = create<GameState>((set, get) => ({
       }
       case "WIN_DECLARED":
         if (!get().win && get().seat !== null) announce(p.self_draw ? "TSUMO" : "HU");
-        set({ win: p as unknown as WinPayload, legal: [], deadline: null, waits: {} });
+        set({ resultHidden: false, win: p as unknown as WinPayload, legal: [], deadline: null, waits: {} });
         break;
       case "ROUND_DRAW":
-        set({ drawn: true, legal: [], deadline: null,
+        set({ resultHidden: false, drawn: true, legal: [], deadline: null,
           drawInfo: Array.isArray(p.tenpai)
             ? { tenpai: p.tenpai as boolean[], declared: (p.declared as boolean[] | undefined) ?? [] } : null });
         break;
@@ -317,7 +321,7 @@ export const useGame = create<GameState>((set, get) => ({
           hostSeat: typeof p.host_seat === "number" ? p.host_seat : null });
         break;
       case "GAME_END":
-        set({ gameEnd: p as unknown as GameEnd });
+        set({ resultHidden: false, gameEnd: p as unknown as GameEnd });
         break;
       case "CHAT":
         set({ chat: [...get().chat.slice(-100), { seat: p.seat as number, message: p.message as string, at: Date.now() }] });

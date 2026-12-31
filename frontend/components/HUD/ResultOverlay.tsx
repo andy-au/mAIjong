@@ -263,6 +263,8 @@ export function ResultOverlay({ names }: { names: string[] }) {
   const room = useGame((s) => s.room);
   const isHk = roomConfig?.hand_size === 13;
   const scenario = useGame((s) => s.room?.scenario ?? null);
+  const resultHidden = useGame(s => s.resultHidden);
+  const showResult = useGame(s => s.showResult);
   const dismiss = useGame((s) => s.dismissResult);
   const gameId = useGame((s) => s.view?.game_id);
   const replayReady = useGame((s) => s.savedGameId !== null && s.savedGameId === s.view?.game_id);
@@ -309,6 +311,11 @@ export function ResultOverlay({ names }: { names: string[] }) {
   }, [stage, shownTai, items.length, win]);
 
   if (!win && !drawn && !gameEnd) return null;
+  if (resultHidden) return <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+    <GameButton variant="primary" size="sm" onClick={showResult} className="pointer-events-auto shadow-xl">
+      {t("返回結算")}
+    </GameButton>
+  </div>;
   const big = total >= 5;
   const huge = total >= 10;
   const runningTai = items.slice(0, shownTai).reduce((n, it) => n + it.tai, 0)
@@ -438,6 +445,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
               ))}
             </ol>
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-center">
+              <GameButton variant="ghost" size="sm" onClick={dismiss}>{t("看牌桌")}</GameButton>
               {room?.type === "PRIVATE" ? <>
                 <NextHandBar />
                 {mySeat === hostSeat ? <GameButton variant="green" size="sm" onClick={rematch}

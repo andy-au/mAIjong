@@ -25,7 +25,9 @@ export default function ResultPreview() {
     restoreStyle();
     const draw = new URLSearchParams(window.location.search).has("draw");
     useGame.setState({
-      seat: 0, gameEnd: null, nextHandAt: Date.now() + 15000,
+      resultHidden: false,
+      seat: 0, gameEnd: new URLSearchParams(window.location.search).has("final")
+        ? {final_scores:[1900,-650,-650,-600],ranks:[1,3,3,2]} : null, nextHandAt: Date.now() + 15000,
       resultRequired: [0], resultConfirmed: [],
       ...(draw
         ? { win: null, drawn: true, drawInfo: { tenpai: [true, false, true, false], declared: [true, false, false, false] } }
