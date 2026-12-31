@@ -34,8 +34,8 @@ export function TableStyleButton({onClose}: {onClose?: () => void}) {
       <h3>牌背</h3>
       <div className="style-options">
         {Object.entries(backs).map(([id,colors],i)=><button key={id}
-          aria-pressed={(style.back ?? tileBack()) === id} onClick={()=>changeStyle({back:id as TileBack})}>
-          <i style={{background:`linear-gradient(145deg,${colors})`}}/>{[style.depth?"翡翠":"橙","寶藍","胭脂","鎏金","墨色"][i]}</button>)}
+          aria-pressed={(style.back ?? (style.depth ? "rouge" : tileBack())) === id} onClick={()=>changeStyle({back:id as TileBack})}>
+          <i style={{background:`linear-gradient(145deg,${colors})`}}/>{[style.depth?"翡翠":"橙","寶藍","朱紅","鎏金","墨色"][i]}</button>)}
       </div>
       <h3>胡牌特效</h3>
       <div className="style-options">

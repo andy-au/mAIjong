@@ -33,7 +33,7 @@ function packetTarget(rel: number, g: TableLayout): { x: number; y: number } {
 
 export function DealAnimation({ g, names }: { g: TableLayout | null; names: string[] }) {
   const {depth, back} = useTableStyle();
-  const colors = (depth ? finishes : TILE_BACKS)[back ?? tileBack()];
+  const colors = (depth ? finishes : TILE_BACKS)[back ?? (depth ? "rouge" : tileBack())];
   const deal = useGame((s) => s.dealAnimation);
   const view = useGame((s) => s.view);
   const [elapsed, setElapsed] = useState(0);

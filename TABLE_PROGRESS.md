@@ -27,3 +27,4 @@
 - Project side concealed racks as upright prisms with ivory caps, mirrored green backs and river clearance
 - Guard browser-denied voice and canvas APIs, isolate appearance preferences and add recoverable error details
 - Preview a traditional redwood and sandalwood table with trapezoid rails and matching seat panels
+- Align upright side racks with shared tabletop edge slope and default to cinnabar backs

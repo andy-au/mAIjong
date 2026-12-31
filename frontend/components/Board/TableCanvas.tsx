@@ -22,7 +22,8 @@ import { raisedTile, sideTile } from "@/lib/raisedTile";
 import { useTableStyle } from "@/lib/tableStyle";
 
 function buildTextures(font: string) {
-  const { depth, back = tileBack() } = useTableStyle.getState();
+  const { depth, back: selectedBack } = useTableStyle.getState();
+  const back = selectedBack ?? (depth ? "rouge" : tileBack());
   const cache = new Map<number, Texture>();
   return {
     depth, back, rel: 0,
@@ -325,19 +326,19 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
     row.scale.x = rel === 3 ? 1 : -1;
     const count = p.hand_count;
     const pitch = count*w / (count + 94/50);
-    // Keep even the farthest upper corner outside the occupied river lanes.
     const top = rel === 3 ? x : -x - count*w;
-    const river = riverGrid(g, true, p.discards.length);
-    const rows = Math.ceil(p.discards.length / river.columns);
-    const lane = g.playW/2 - river.start - rows*(river.h+1) - (g.compact ? 12 : 20);
-    const run = Math.min(26, Math.max(2, Math.floor((lane*50/pitch - 34)/count)));
+    // Both the row pitch and each prism use the tabletop's exact edge slope.
+    const run = 50 * g.edgeSlope;
     const texture = tex.edge(run);
+    const nearY = g.cy + top + count*w;
+    const frameX = g.frameRail + g.frameInset - (nearY-g.frameRail-2)*g.edgeSlope;
+    const nearX = Math.max((g.W-g.playW)/2, frameX+10);
     for (let i = 0; i < handTiles.length; i++) {
       const index = rel === 3 ? i : count - handTiles.length + i;
       const tile = pool.get(texture);
       tile.width = pitch * (34+run)/50;
       tile.height = pitch * (50+94)/50;
-      tile.x = -g.playW/2 + (count-index-1)*pitch*run/50;
+      tile.x = nearX - g.cx + (count-index-1)*pitch*run/50;
       tile.y = top + index*pitch;
       row.addChild(tile);
     }
@@ -524,7 +525,7 @@ export function TableCanvas({ fixed }: { fixed?: StaticTable } = {}) {
     const app = appRef.current;
     let tex = texRef.current;
     const style = useTableStyle.getState();
-    if (app && tex && (tex.back !== (style.back ?? tileBack()) || tex.depth !== style.depth)) {
+    if (app && tex && (tex.back !== (style.back ?? (style.depth ? "rouge" : tileBack())) || tex.depth !== style.depth)) {
       tex.dispose();
       tex = texRef.current = buildTextures(fontRef.current); // a new tile back was equipped
     }

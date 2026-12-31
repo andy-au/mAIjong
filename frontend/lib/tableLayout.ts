@@ -9,6 +9,9 @@ export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16, depth 
   const compact = W < 740 || H < 560;
   const stacked = W < 700 && H > W;
   const portrait = H > W;
+  const frameInset = W * (portrait ? .07 : .12);
+  const frameRail = Math.max(7, Math.min(19, W * .016));
+  const edgeSlope = frameInset / Math.max(1, H - 2*frameRail - 14);
   const handRows = stacked ? 2 : 1;
   const handW = Math.min(64, (W - 32) / (stacked ? 9.5 : handSize + 1.6), H * (stacked ? .064 : .119));
   const handH = handW * ratio;
@@ -31,7 +34,7 @@ export function tableLayout(W: number, H: number, handSize: 13 | 16 = 16, depth 
   const field = playW - 2 * (sideW * ratio + 9 + taper);
   const middle = field * (portrait ? .46 : H < 360 ? .58 : .51);
   const compass = Math.min(132, middle - 6, L * (stacked ? .32 : .39));
-  return { W, H, compact, stacked, portrait, panel, handRows, handW, handH, handBottom, footer,
+  return { W, H, frameInset, frameRail, edgeSlope, compact, stacked, portrait, panel, handRows, handW, handH, handBottom, footer,
     L, taper, playW, topW, topSpan, topY, sideW, field, middle, compass,
     cx: W / 2, cy: top + L / 2 };
 }

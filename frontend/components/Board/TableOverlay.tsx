@@ -37,8 +37,8 @@ export function TableFelt({ g }: { g: TableLayout }) {
   const [a, b] = tableCloths[custom ?? (depth ? "sandalwood" : cloth)] ?? TABLE_CLOTHS.emerald;
   if (depth) {
     const W = g.W, H = g.H;
-    const top = W * (g.portrait ? .07 : .12);
-    const rail = Math.max(7, Math.min(19, W * .016));
+    const top = g.frameInset;
+    const rail = g.frameRail;
     const shape = (inset: number) => `M ${top+inset},${inset+2} H ${W-top-inset} L ${W-inset},${H-inset-12} Q ${W-inset},${H-inset} ${W-inset-12},${H-inset} H ${inset+12} Q ${inset},${H-inset} ${inset},${H-inset-12} Z`;
     return <div data-table-felt aria-hidden="true" className="palace-table">
       <svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} className="absolute inset-0">
