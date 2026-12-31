@@ -70,3 +70,48 @@ export function raisedTile(face: HTMLCanvasElement | null, back: TileBack, rel: 
   c.stroke();
   return canvas;
 }
+
+// Left-hand projection in screen space. The right rack reuses it mirrored.
+// One pitch of the row is (−run, 50). The vertical edges stay plumb.
+export function sideTile(back: TileBack, run: number) {
+  const canvas = document.createElement("canvas");
+  const cap = 34, rise = 94;
+  canvas.width = (cap + run) * 2;
+  canvas.height = (50 + rise) * 2;
+  const c = canvas.getContext("2d")!;
+  const [light, mid, dark] = finishes[back];
+  c.scale(2, 2);
+  function plane(x: number, y: number, skew: number, dy: number, width: number, height: number,
+    colors: string[], ornament = false) {
+    c.save();
+    c.transform(1, dy, skew, 1, x, y);
+    const fill = c.createLinearGradient(0, 0, 0, height);
+    colors.forEach((color,i)=>fill.addColorStop(i/(colors.length-1), color));
+    c.fillStyle = fill;
+    c.beginPath();
+    c.roundRect(0, 0, width, height, Math.min(4,width*.2));
+    c.fill();
+    c.strokeStyle = "#271e1370";
+    c.lineWidth = 1.6;
+    c.stroke();
+    if (ornament) {
+      c.scale(width / 60, height / 80);
+      c.strokeStyle = "#fff6c067";
+      c.lineWidth = 2;
+      c.strokeRect(5, 5, 50, 70);
+      c.translate(30,40);
+      for (let i=0; i<6; i++) {
+        c.rotate(Math.PI/3);
+        c.beginPath();
+        c.ellipse(0,10,6,10,0,0,Math.PI*2);
+        c.stroke();
+      }
+    }
+    c.restore();
+  }
+  plane(run,0,-run/50,0,cap,50,["#ede6cd","#fffef4","#faf5de"]);
+  plane(cap,50,0,-50/run,run,rise,[light,mid,mid,dark],true);
+  plane(0,50,0,0,cap,rise,["#fffce8","#e0dbc8","#c9bfa3"]);
+  plane(cap-8,50,0,0,8,rise,[light,mid,dark]);
+  return canvas;
+}

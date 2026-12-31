@@ -24,3 +24,4 @@
 - Add table studio preview, device preferences and private room player titles
 - Animate shuffle, packet delivery, tile lift and victory rings with reduced motion support
 - Stand concealed hands upright with seat-facing ivory caps and keep the menu above action controls
+- Project side concealed racks as upright prisms with ivory caps, mirrored green backs and river clearance

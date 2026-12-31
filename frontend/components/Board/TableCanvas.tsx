@@ -18,7 +18,7 @@ const COLORS = {
   shadow: 0x050619,
 };
 
-import { raisedTile } from "@/lib/raisedTile";
+import { raisedTile, sideTile } from "@/lib/raisedTile";
 import { useTableStyle } from "@/lib/tableStyle";
 
 function buildTextures(font: string) {
@@ -35,6 +35,11 @@ function buildTextures(font: string) {
         cache.set(key, texture);
       }
       return texture;
+    },
+    edge(run: number) {
+      const key = -run;
+      if (!cache.has(key)) cache.set(key, Texture.from(sideTile(back, run)));
+      return cache.get(key)!;
     },
     dispose() {
       if (depth) cache.forEach(t => t.destroy(true));
@@ -312,12 +317,39 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
   x = drawMelds(area, tex, p.melds, x, y, w, highlight, size, enter) + (p.melds.length ? w * 0.5 : 0);
   const handTiles = (p.hand ?? Array(p.hand_count).fill(null))
     .slice(0, dealVisible === null ? undefined : dealVisible);
-  for (const t of handTiles) {
-    const s = tileSprite(tex, t, w, true);
-    s.x = x;
-    s.y = y;
-    area.addChild(s);
-    x += w;
+  if (side && tex.depth && !p.hand && handTiles.length) {
+    // Use the original hand slot, leaving exposed melds and flowers on the felt.
+    // Undo the rack skew so vertical sides stay upright. Draw far to near.
+    const row = area.parent!.addChild(new Container());
+    row.rotation = rel === 3 ? -Math.PI/2 : Math.PI/2;
+    row.scale.x = rel === 3 ? 1 : -1;
+    const count = p.hand_count;
+    const pitch = count*w / (count + 94/50);
+    // Keep even the farthest upper corner outside the occupied river lanes.
+    const top = rel === 3 ? x : -x - count*w;
+    const river = riverGrid(g, true, p.discards.length);
+    const rows = Math.ceil(p.discards.length / river.columns);
+    const lane = g.playW/2 - river.start - rows*(river.h+1) - (g.compact ? 12 : 20);
+    const run = Math.min(26, Math.max(2, Math.floor((lane*50/pitch - 34)/count)));
+    const texture = tex.edge(run);
+    for (let i = 0; i < handTiles.length; i++) {
+      const index = rel === 3 ? i : count - handTiles.length + i;
+      const tile = pool.get(texture);
+      tile.width = pitch * (34+run)/50;
+      tile.height = pitch * (50+94)/50;
+      tile.x = -g.playW/2 + (count-index-1)*pitch*run/50;
+      tile.y = top + index*pitch;
+      row.addChild(tile);
+    }
+    x += count*w;
+  } else {
+    for (const t of handTiles) {
+      const s = tileSprite(tex, t, w, true);
+      s.x = x;
+      s.y = y;
+      area.addChild(s);
+      x += w;
+    }
   }
   for (const [index, flower] of flowers.entries()) {
     const sprite = tileSprite(tex, flower, w);
