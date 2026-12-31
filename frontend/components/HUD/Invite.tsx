@@ -1,4 +1,5 @@
 "use client";
+import { gameFor } from "@/lib/rulesets";
 import { useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { QrCode } from "lucide-react";
@@ -7,7 +8,7 @@ import type { RoomInfo } from "@/lib/protocol";
 export function Invite({room}: {room: RoomInfo}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const link = typeof location === "undefined" ? "" : new URL("/room/" + room.room_id, location.origin).href;
-  const text = `來雀龍打${room.config.hand_size === 13 ? "香港十三張" : "台灣十六張"}！房間碼 ${room.code}\n${link}`;
+  const text = `來雀龍打${gameFor(room.config).label}！房間碼 ${room.code}\n${link}`;
   return <>
     <button type="button" className="table-top-button gap-2 px-3" onClick={()=>dialog.current?.showModal()}>
       <QrCode size={18}/>邀請朋友

@@ -1,4 +1,5 @@
 "use client";
+import { gameFor } from "@/lib/rulesets";
 import { PatternDetail } from "./PatternDetail";
 
 import { SessionStats } from "./SessionStats";
@@ -19,7 +20,7 @@ export function ScoreHistory({ room, names }: { room: RoomInfo; names: string[] 
         {t("匯出 CSV")}
       </a>
     </div>
-    <SessionStats history={history} size={room.config.hand_size} />
+    <SessionStats history={history} game={gameFor(room.config)} />
     {history.length === 0 ? <p className="text-mist">{t("完成第一把後會顯示分數。")}</p> :
       <div className="max-h-64 overflow-auto">
         <table className="w-full min-w-[480px] text-right tabular">

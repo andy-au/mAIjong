@@ -49,6 +49,7 @@ from engine.game import (
 )
 from engine.match import MatchState, finish_hand, new_match, ranks, start_hand
 from engine.profile import DEFAULT_PROFILE
+from engine.rulesets import RulesetBinding, resolve
 from engine.score import ScoringRules
 from engine.wall import opening_roll
 
@@ -64,8 +65,8 @@ class Socket(Protocol):
 
 
 @dataclass
-class RoomConfig:
-    hand_size: int = 16
+class RoomConfig(RulesetBinding):
+    hand_size: int = 0
     hk_min_faan: int = 3
     hk_max_faan: int = 10
     hk_scoring: str = "half"
@@ -93,6 +94,17 @@ class RoomConfig:
     quick_wait: float = 30.0
     public: bool = False
     tutor: bool = False  # guided game: coach notes after every discard
+
+    ruleset: str = ""
+    ruleset_version: int = 0
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.hk_custom_points = tuple(self.hk_custom_points)
+
+    def scoring_rules(self) -> ScoringRules:
+        fields = ScoringRules.__dataclass_fields__
+        return ScoringRules(**{name: getattr(self, name) for name in fields})
 
 
 @dataclass
@@ -187,7 +199,7 @@ class Room:
         for i, lvl in enumerate(config.bot_levels):
             if lvl is not None:
                 self.seats[i] = Seat(i, name=bot_name(i, lvl), bot_level=lvl,
-                                     agent=create_agent(lvl, hand_size=config.hand_size))
+                                     agent=create_agent(lvl, ruleset=config.ruleset))
 
     # ------------------------------------------------------------ seating
     def attach_agent(self, seat: int, agent_row: Any) -> None:
@@ -300,16 +312,7 @@ class Room:
                         if self.fill_at is not None and self.status == "WAITING" else None),
             "config": {
                 "time_limit": cfg.time_limit, "rounds": cfg.rounds,
-                "hand_size": cfg.hand_size,
-                "hk_min_faan": cfg.hk_min_faan, "hk_max_faan": cfg.hk_max_faan,
-                "hk_scoring": cfg.hk_scoring, "hk_min_points": cfg.hk_min_points,
-                "hk_custom_points": list(cfg.hk_custom_points),
-                "hk_flowers": cfg.hk_flowers, "hk_closed_faan": cfg.hk_closed_faan,
-                "hk_discard_mode": cfg.hk_discard_mode, "hk_bao": cfg.hk_bao,
-                "hk_bao_covers_discard": cfg.hk_bao_covers_discard,
-                "base_points": cfg.base_points, "tai_points": cfg.tai_points,
-                "migi_rounds": cfg.migi_rounds, "ligu": cfg.ligu,
-                "tai_cap": cfg.tai_cap, "profile": cfg.profile,
+                **cfg.scoring_rules().to_dict(),
                 "bot_levels": cfg.bot_levels,
             },
             "match": None if self.match is None else {
@@ -394,7 +397,7 @@ class Room:
             st.taken_over = True
             if st.agent is None:
                 st.agent = create_agent(get_settings().default_bot_level,
-                                        hand_size=self.config.hand_size)
+                                        ruleset=self.config.ruleset)
             await self._broadcast("SEAT_BOT_FILL", {"seat": seat,
                                                     "level": get_settings().default_bot_level})
             if self.status == "ROUND_END":
@@ -418,7 +421,7 @@ class Room:
             if self.seats[i] is None:
                 lvl = get_settings().default_bot_level
                 self.seats[i] = Seat(i, name=bot_name(i, lvl), bot_level=lvl,
-                                     agent=create_agent(lvl, hand_size=self.config.hand_size))
+                                     agent=create_agent(lvl, ruleset=self.config.ruleset))
                 self.config.bot_levels[i] = lvl
                 await self._broadcast("SEAT_BOT_FILL", {"seat": i, "level": lvl})
         first_dealer = self.rng.randrange(4)
@@ -427,18 +430,7 @@ class Room:
         cfg = self.config
         self.match = new_match(
             first_dealer=first_dealer, rounds=cfg.rounds,
-            rules=ScoringRules(
-                base_points=cfg.base_points, tai_points=cfg.tai_points,
-                tai_cap=cfg.tai_cap, profile=cfg.profile,
-                migi_rounds=cfg.migi_rounds, ligu=cfg.ligu,
-                hand_size=cfg.hand_size,
-                hk_min_faan=cfg.hk_min_faan, hk_max_faan=cfg.hk_max_faan,
-                hk_scoring=cfg.hk_scoring, hk_min_points=cfg.hk_min_points,
-                hk_custom_points=cfg.hk_custom_points,
-                hk_flowers=cfg.hk_flowers, hk_closed_faan=cfg.hk_closed_faan,
-                hk_discard_mode=cfg.hk_discard_mode, hk_bao=cfg.hk_bao,
-                hk_bao_covers_discard=cfg.hk_bao_covers_discard,
-            ),
+            rules=cfg.scoring_rules(),
         )
         self.status = "IN_GAME"
         await self._broadcast("ROOM_STATE", self.public())
@@ -469,8 +461,7 @@ class Room:
         self.actions = []
         self.hand_started_at = time.time()
         self.version += 1
-        wall_total = (136 if self.match.rules.hand_size == 13
-                      and not self.match.rules.hk_flowers else 144)
+        wall_total = self.match.rules.wall_total
         dice, break_seat, break_stack = opening_roll(self.game.seed, self.game.dealer, wall_total)
         for seat in range(4):
             await self._send_seat(seat, "DEAL", {
@@ -544,7 +535,7 @@ class Room:
         self.config.bot_levels[target] = level
         self.seats[target] = None if level is None else Seat(
             target, name=bot_name(target, level), bot_level=level,
-            agent=create_agent(level, hand_size=self.config.hand_size))
+            agent=create_agent(level, ruleset=self.config.ruleset))
         if old and not old.is_bot:
             for socket in old.sockets:
                 await self._send(socket, "REMOVED", {})
@@ -596,7 +587,7 @@ class Room:
                 current.taken_over = enabled
                 if enabled and current.agent is None:
                     current.agent = create_agent(get_settings().default_bot_level,
-                                                 hand_size=self.config.hand_size)
+                                                 ruleset=self.config.ruleset)
                 self.version += 1
                 self._schedule_actors()
                 await self._broadcast("ROOM_STATE", self.public())
@@ -1168,7 +1159,8 @@ class Room:
                            else self.ended_view),
             "status": self.status, "config": asdict(self.config),
             "seats": [None if s is None else {
-                "index": s.index, "user_id": s.user_id, "name": s.name, "tag": s.player_tag, "title": s.title,
+                "index": s.index, "user_id": s.user_id, "name": s.name,
+                "tag": s.player_tag, "title": s.title,
                 "bot_level": s.bot_level, "extension_used": s.extension_used,
                 "hints_used": s.hints_used,
             } for s in self.seats],
@@ -1361,23 +1353,14 @@ class RoomManager:
                    config: RoomConfig | None = None) -> Room | None:
         """A waiting quick-match room whose players average within ±QUICK_RATING_RANGE of
         `rating` (the closest one); None means open a new room."""
+        variant = config.variant if config else resolve(hand_size=hand_size)
         best: tuple[float, Room] | None = None
         for r in self.rooms.values():
             if (r.kind != "QUICK" or r.status != "WAITING"
-                    or r.config.hand_size != hand_size or all(s is not None for s in r.seats)):
+                    or r.config.ruleset != variant.id or all(s is not None for s in r.seats)):
                 continue
-            if config is not None and hand_size == 13 and any(
-                (tuple(getattr(r.config, key)) if key == "hk_custom_points"
-                 else getattr(r.config, key)) != getattr(config, key) for key in (
-                    "hk_min_faan", "hk_max_faan", "hk_scoring", "hk_min_points",
-                    "hk_custom_points", "hk_flowers", "hk_closed_faan"
-                )
-            ):
-                continue
-            if config is not None and hand_size == 16 and any(
-                getattr(r.config, key) != getattr(config, key) for key in (
-                    "base_points", "tai_points", "migi_rounds", "ligu"
-                )
+            if config is not None and any(
+                getattr(r.config, key) != getattr(config, key) for key in variant.match_fields
             ):
                 continue
             avg = sum(r.quick_ratings) / len(r.quick_ratings) if r.quick_ratings else rating

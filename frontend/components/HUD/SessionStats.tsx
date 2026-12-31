@@ -1,4 +1,5 @@
 "use client";
+import { type Game } from "@/lib/rulesets";
 import { useState } from "react";
 import type { ScoreHand } from "@/lib/protocol";
 
@@ -23,7 +24,7 @@ function summarize(history:ScoreHand[]) {
   return [...rows.values()].sort((a,b)=>b.net-a.net);
 }
 
-export function SessionStats({history,size}:{history:ScoreHand[];size:number}) {
+export function SessionStats({history,game}:{history:ScoreHand[];game:Game}) {
   const [notice,setNotice] = useState("");
   if (!history.length) return null;
   const rows = summarize(history);
@@ -47,7 +48,7 @@ export function SessionStats({history,size}:{history:ScoreHand[];size:number}) {
       c.fillStyle=color;c.font="bold "+font+"px sans-serif";c.fillText(s,x,y,width);
     };
     label("雀龍",60,104,"#ffce71",54);
-    label((size===13?"香港十三張":"台灣十六張")+"   ·   "+history.length+" 把",585,100,"#eee9d9",30,325);
+    label(game.label+"   ·   "+history.length+" 把",585,100,"#eee9d9",30,325);
     const xs=[60,390,515,640,775];
     ["玩家","糊牌","自摸","放槍","淨分"].forEach((s,i)=>label(s,xs[i],185,"#afccc0",27));
     rows.forEach((r,i)=>{
@@ -71,7 +72,7 @@ export function SessionStats({history,size}:{history:ScoreHand[];size:number}) {
     <summary className="cursor-pointer font-bold text-gold">全場戰績 · {history.length} 把</summary>
     <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
       {[["大贏家",leaders("net")],["自摸王",leaders("self")],["放槍王",leaders("loss")],
-        [size === 13 ? "最高番數" : "最高台數",peak ? peak.name+" · "+peak.value+"（第 "+peak.hand+" 把）" : "—"]]
+        [game.unit === "faan" ? "最高番數" : "最高台數",peak ? peak.name+" · "+peak.value+"（第 "+peak.hand+" 把）" : "—"]]
         .map(([label,value]) => <div key={label} className="rounded-lg bg-white/5 p-2">
           <dt className="mb-1 text-mist">{label}</dt><dd className="break-words font-bold text-ivory">{value}</dd>
         </div>)}

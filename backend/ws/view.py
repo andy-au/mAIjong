@@ -9,13 +9,12 @@ from engine.actions import ActionType
 from engine.game import (
     GameState,
     Phase,
-    _ligu_waits,
+    _extra_waits,
     acting_players,
     action_restrictions,
     get_legal_actions,
 )
 from engine.hand import MeldType, meld_counts
-from engine.hu import thirteen_orphans_waits
 from engine.shanten import shanten_after_discards
 from engine.ting import is_tenpai, waiting_tiles
 from engine.wall import opening_roll
@@ -25,7 +24,7 @@ def masked_state(s: GameState, seat: int | None, reveal_all: bool = False) -> di
     """seat=None gives a spectator view (no concealed tiles at all); reveal_all shows every
     hand (replays)."""
     players = []
-    wall_total = 136 if s.rules.hand_size == 13 and not s.rules.hk_flowers else 144
+    wall_total = s.rules.wall_total
     dice, break_seat, break_stack = opening_roll(s.seed, s.dealer, wall_total)
     flags = discard_flags(s)
     for p in range(4):
@@ -56,7 +55,8 @@ def masked_state(s: GameState, seat: int | None, reveal_all: bool = False) -> di
         })
     return {
         "game_id": s.game_id,
-        "hand_size": s.rules.hand_size,
+        "hand_size": s.rules.hand_size, "ruleset": s.rules.ruleset,
+        "ruleset_version": s.rules.ruleset_version,
         "phase": s.phase.value,
         "turn": s.turn,
         "dealer": s.dealer,
@@ -144,9 +144,7 @@ def discard_waits(s: GameState, seat: int) -> dict[str, list[list[int]]]:
         rest[t] -= 1
         waits = (set(waiting_tiles(rest, n_melds, fixed, s.rules.meld_target))
                  if after.get(t) == 0 else set())
-        if s.rules.hand_size == 13:
-            waits.update(thirteen_orphans_waits(rest, n_melds))
-        waits.update(_ligu_waits(s, rest, n_melds))
+        waits.update(_extra_waits(s, rest, n_melds))
         if not waits:
             continue
         out[str(t)] = [[w, max(0, 4 - rest[w] - seen[w] - (1 if w == t else 0))]
@@ -183,9 +181,7 @@ def ready_waits(s: GameState, seat: int) -> list[list[int]]:
     n_melds = len(s.melds[seat])
     waits = set(waiting_tiles(counts, n_melds, meld_counts(s.melds[seat]),
                               s.rules.meld_target))
-    if s.rules.hand_size == 13:
-        waits.update(thirteen_orphans_waits(counts, n_melds))
-    waits.update(_ligu_waits(s, counts, n_melds))
+    waits.update(_extra_waits(s, counts, n_melds))
     return [[w, max(0, 4 - counts[w] - seen[w])] for w in sorted(waits)]
 
 
@@ -200,9 +196,7 @@ def draw_summary(s: GameState) -> dict[str, Any]:
                 len(s.melds[p]),
                 meld_counts(s.melds[p]),
                 s.rules.meld_target,
-            ) or bool(_ligu_waits(s, tiles.to_counts(s.hands[p]), len(s.melds[p]))) or (
-                s.rules.hand_size == 13 and bool(thirteen_orphans_waits(
-                    tiles.to_counts(s.hands[p]), len(s.melds[p]))))
+            ) or bool(_extra_waits(s, tiles.to_counts(s.hands[p]), len(s.melds[p])))
             for p in range(4)
         ],
         "declared": list(s.declared_ting),

@@ -16,7 +16,7 @@ from typing import Any
 from engine import tiles
 from engine.actions import CHI_ACTIONS, Action, ActionType, encode_action
 from engine.hand import Meld, MeldType, add_tile, meld_counts, remove_tiles
-from engine.hu import is_ligu_complete, is_thirteen_orphans, thirteen_orphans_waits, winning_tiles
+from engine.hu import winning_tiles
 from engine.profile import get_profile
 from engine.score import (
     FlowerWin,
@@ -28,7 +28,7 @@ from engine.score import (
 )
 from engine.shanten import is_complete
 from engine.ting import tenpai_discards
-from engine.wall import WALL_RESERVE, deal, drawable, opening_roll, shuffled_wall
+from engine.wall import deal, drawable, opening_roll, shuffled_wall
 
 
 class Phase(StrEnum):
@@ -107,8 +107,8 @@ class GameState:
 
     # ------------------------------------------------------------------ helpers
     def seat_wind(self, player: int) -> int:
-        if self.rules.hand_size == 16 and self.seed is not None:
-            _, opening_seat, _ = opening_roll(self.seed, self.dealer, 144)
+        if self.rules.variant.winds_from_break and self.seed is not None:
+            _, opening_seat, _ = opening_roll(self.seed, self.dealer, self.rules.wall_total)
             return (player - opening_seat) % 4
         return (player - self.dealer) % 4
 
@@ -144,16 +144,7 @@ def _jsonable(v: Any) -> Any:
     if isinstance(v, ScoringRules):
         # Modified in this fork: the snapshot carries the rules profile name, so a
         # replay is re-scored with the same tai table it was played with.
-        return {"base_points": v.base_points, "tai_points": v.tai_points,
-                "tai_cap": v.tai_cap, "profile": v.profile,
-                "migi_rounds": v.migi_rounds, "ligu": v.ligu,
-                "hand_size": v.hand_size,
-                "hk_min_faan": v.hk_min_faan, "hk_max_faan": v.hk_max_faan,
-                "hk_scoring": v.hk_scoring, "hk_min_points": v.hk_min_points,
-                "hk_custom_points": list(v.hk_custom_points),
-                "hk_flowers": v.hk_flowers, "hk_closed_faan": v.hk_closed_faan,
-                "hk_discard_mode": v.hk_discard_mode, "hk_bao": v.hk_bao,
-                "hk_bao_covers_discard": v.hk_bao_covers_discard}
+        return v.to_dict()
     if isinstance(v, StrEnum):
         return v.value
     if isinstance(v, list | tuple):
@@ -182,7 +173,7 @@ def new_game(
     rng = random.Random(seed)
     active_rules = rules or ScoringRules()
     hands, wall = deal(shuffled_wall(
-        rng, include_flowers=active_rules.hand_size == 16 or active_rules.hk_flowers),
+        rng, include_flowers=active_rules.variant.flowers(active_rules)),
         dealer, active_rules.hand_size)
     s = GameState(
         game_id=game_id or uuid.uuid4().hex,
@@ -200,7 +191,7 @@ def new_game(
         pass_lock=[False] * 4,
         pon_lock=[False] * 4,
         wall=wall,
-        reserve=0 if active_rules.hand_size == 13 else WALL_RESERVE,
+        reserve=active_rules.variant.reserve,
         seed=seed,
         rules=active_rules,
     )
@@ -251,8 +242,8 @@ def _compute_deal_tenpai(s: GameState) -> None:
         if p != s.dealer:
             s.deal_tenpai[p] = bool(winning_tiles(counts, n_melds,
                                                   meld_target=s.rules.meld_target)) or bool(
-                _ligu_waits(s, counts, n_melds)
-            ) or (s.rules.hand_size == 13 and bool(thirteen_orphans_waits(counts, n_melds)))
+                _extra_waits(s, counts, n_melds)
+            )
             continue
         ok = False
         for t in range(34):
@@ -260,8 +251,7 @@ def _compute_deal_tenpai(s: GameState) -> None:
                 continue
             counts[t] -= 1
             if (winning_tiles(counts, n_melds, meld_target=s.rules.meld_target)
-                    or _ligu_waits(s, counts, n_melds)
-                    or (s.rules.hand_size == 13 and thirteen_orphans_waits(counts, n_melds))):
+                    or _extra_waits(s, counts, n_melds)):
                 ok = True
             counts[t] += 1
             if ok:
@@ -271,7 +261,9 @@ def _compute_deal_tenpai(s: GameState) -> None:
 
 def _check_deal_flower_win(s: GameState) -> None:
     """配牌花胡: 8 flowers, or 7 with another player holding the 8th, after the deal."""
-    if s.rules.hand_size == 13:
+    if s.rules.variant.flower_wins == "none":
+        return
+    if s.rules.variant.flower_wins == "hong_kong":
         for p in range(4):
             n = len(s.flowers[p])
             if n >= 7 and (10 if n >= 8 else 3) >= s.rules.hk_min_faan:
@@ -335,44 +327,24 @@ def _rule(s: GameState, key: str, default: Any = None) -> Any:
     return get_profile(s.rules.profile).rule(key, default)
 
 
-def _ligu_waits(s: GameState, counts: list[int], n_melds: int) -> list[int]:
-    if not s.rules.ligu or n_melds or sum(counts) != 16:
-        return []
-    out: list[int] = []
-    for tile in range(34):
-        if counts[tile] == 4:
-            continue
-        counts[tile] += 1
-        if is_ligu_complete(counts):
-            out.append(tile)
-        counts[tile] -= 1
-    return out
+def _extra_waits(s: GameState, counts: list[int], n_melds: int) -> list[int]:
+    return s.rules.variant.extra_waits(s.rules, counts, n_melds)
 
 
 def _complete(s: GameState, counts: list[int], n_melds: int) -> bool:
-    return is_complete(counts, n_melds, meld_target=s.rules.meld_target) or (
-        s.rules.ligu and s.rules.hand_size == 16 and is_ligu_complete(counts, n_melds)
-    ) or (s.rules.hand_size == 13 and is_thirteen_orphans(counts, n_melds))
+    return (is_complete(counts, n_melds, meld_target=s.rules.meld_target)
+            or s.rules.variant.extra_complete(s.rules, counts, n_melds))
 
 
 def _ready_discards(s: GameState, counts: list[int], n_melds: int, fixed: list[int]) -> set[int]:
     ready = set(tenpai_discards(counts, n_melds, fixed, s.rules.meld_target))
-    if s.rules.hand_size == 13 and n_melds == 0:
-        for tile in range(34):
-            if not counts[tile]:
-                continue
-            counts[tile] -= 1
-            if thirteen_orphans_waits(counts):
-                ready.add(tile)
-            counts[tile] += 1
-    if s.rules.ligu and not n_melds:
-        for tile in range(34):
-            if not counts[tile]:
-                continue
-            counts[tile] -= 1
-            if _ligu_waits(s, counts, n_melds):
-                ready.add(tile)
-            counts[tile] += 1
+    for tile, copies in enumerate(counts):
+        if not copies or tile in ready:
+            continue
+        counts[tile] -= 1
+        if _extra_waits(s, counts, n_melds):
+            ready.add(tile)
+        counts[tile] += 1
     return ready
 
 
@@ -397,12 +369,12 @@ def _self_win_flags(s: GameState, p: int) -> dict[str, Any]:
     return {
         "self_draw": True,
         "kong_flower": (s.draw_source in (Source.KONG, Source.MING_KONG)
-                         if s.rules.hand_size == 13
+                         if not s.rules.variant.flower_replacement_bonus
                          else s.draw_source in (Source.FLOWER, Source.KONG)),
         "last_tile": s.last_draw_is_haidi,
         "heavenly": p == s.dealer and s.n_discards[p] == 0 and not s.melds[p],
         "earthly": (p != s.dealer and s.n_draws[p] == 1 and s.n_discards[p] == 0
-                    and (s.rules.hand_size == 16 or not s.any_call)),
+                    and (s.rules.variant.earthly_after_call or not s.any_call)),
     }
 
 
@@ -412,7 +384,7 @@ def _meets_min_tai(s: GameState, ctx: WinContext) -> bool:
     Modified in this fork: `min_tai` (最低台數) is a profile switch; 0 means every
     complete hand may win.
     """
-    min_tai = s.rules.hk_min_faan if s.rules.hand_size == 13 else _rule(s, "min_tai", 0)
+    min_tai = s.rules.variant.minimum(s.rules)
     if not min_tai:
         return True
     return score_hand(ctx, get_profile(s.rules.profile)).tai >= min_tai
@@ -465,7 +437,7 @@ def _can_self_win(s: GameState, p: int) -> bool:
         return False
     if not _complete(s, _counts(s, p), len(s.melds[p])):
         return False
-    min_tai = s.rules.hk_min_faan if s.rules.hand_size == 13 else _rule(s, "min_tai", 0)
+    min_tai = s.rules.variant.minimum(s.rules)
     if not min_tai:
         return True
     # the hand must reach the minimum with the tile it is waiting on
@@ -490,7 +462,7 @@ def action_restrictions(s: GameState, p: int) -> list[dict[str, Any]]:
         out.append({"code": "CALLED_DISCARD", "tiles": sorted(_forbidden_discards(s))})
     if own_turn and s.no_self_win:
         out.append({"code": "EXPOSED_KONG_DRAW"})
-    minimum = s.rules.hk_min_faan if s.rules.hand_size == 13 else _rule(s, "min_tai", 0)
+    minimum = s.rules.variant.minimum(s.rules)
     if not minimum:
         return out
     contexts: list[WinContext] = []
@@ -513,7 +485,7 @@ def action_restrictions(s: GameState, p: int) -> list[dict[str, Any]]:
         actual = max(score_hand(ctx, get_profile(s.rules.profile)).tai for ctx in contexts)
         if actual < minimum:
             out.append({"code": "MIN_POINTS", "actual": actual, "required": minimum,
-                        "unit": "faan" if s.rules.hand_size == 13 else "tai"})
+                        "unit": s.rules.variant.unit})
     return out
 
 
@@ -598,7 +570,7 @@ def declare_bao(state: GameState, bao_player: int, target: int) -> GameState:
     """
     if not state.rules.hk_bao:
         raise IllegalAction("this table does not allow 包牌")
-    if state.rules.hand_size != 13:
+    if not state.rules.variant.allow_bao:
         raise IllegalAction("包牌 is a Hong Kong 13-tile rule")
     if state.phase is Phase.ENDED:
         raise IllegalAction("the hand is already over")
@@ -654,7 +626,7 @@ def _discard(
 
     pending: dict[int, list[Action]] = {}
     last = s.drawable() <= 0
-    late = s.rules.hand_size == 16 and s.drawable() <= 3  # Taiwanese E12
+    late = s.drawable() <= s.rules.variant.last_no_calls  # Taiwanese E12
     for k in range(1, 4):
         q = (p + k) % 4
         counts = _counts(s, q)
@@ -672,7 +644,7 @@ def _discard(
                 opts.append(Action(ActionType.PON))
             if counts[t] == 3 and k != 1 and s.drawable() >= 2:
                 opts.append(Action(ActionType.KONG, t))
-            if k == 1 and tiles.is_number(t):
+            if s.rules.variant.allow_chi and k == 1 and tiles.is_number(t):
                 for ct, (o1, o2) in _CHI_OFFSETS.items():
                     a, b = t + o1, t + o2
                     if _same_suit(t, a) and _same_suit(t, b) and counts[a] and counts[b]:
@@ -744,8 +716,8 @@ def _resolve_responses(s: GameState, events: list[dict[str, Any]]) -> None:
         s.melds[claim].append(Meld(MeldType.MING_KONG, (t, t, t, t), t, d))
         s.after_call = None
         _emit(s, events, "KONG", claim, t, action=a, extra={"from": d, "kind": "MING_KONG"})
-        s.reserve += int(s.rules.hand_size == 16)
-        s.no_self_win = s.rules.hand_size == 16
+        s.reserve += int(s.rules.variant.reserve_on_kong)
+        s.no_self_win = s.rules.variant.block_exposed_kong_win
         _draw(s, claim, Source.MING_KONG, events)
     else:
         o1, o2 = _CHI_OFFSETS[a.type]
@@ -760,7 +732,7 @@ def _concealed_kong(s: GameState, p: int, t: int, events: list[dict[str, Any]]) 
     s.hands[p] = remove_tiles(s.hands[p], t, t, t, t)
     s.melds[p].append(Meld(MeldType.AN_KONG, (t, t, t, t)))
     _emit(s, events, "KONG", p, t, action=Action(ActionType.KONG, t), extra={"kind": "AN_KONG"})
-    s.reserve += int(s.rules.hand_size == 16)
+    s.reserve += int(s.rules.variant.reserve_on_kong)
     _draw(s, p, Source.KONG, events)
 
 
@@ -796,7 +768,7 @@ def _finish_added_kong(s: GameState, p: int, t: int, events: list[dict[str, Any]
     ]
     s.phase = Phase.DISCARD
     s.turn = p
-    s.reserve += int(s.rules.hand_size == 16)
+    s.reserve += int(s.rules.variant.reserve_on_kong)
     _draw(s, p, Source.KONG, events)
 
 
@@ -873,7 +845,9 @@ def _auto_added_kong(s: GameState, p: int, t: int, events: list[dict[str, Any]])
 
 def _flower_win_during_play(s: GameState, p: int, events: list[dict[str, Any]]) -> bool:
     n = len(s.flowers[p])
-    if s.rules.hand_size == 13:
+    if s.rules.variant.flower_wins == "none":
+        return False
+    if s.rules.variant.flower_wins == "hong_kong":
         if n >= 7 and (10 if n >= 8 else 3) >= s.rules.hk_min_faan:
             _flower_win(s, p, FlowerWin.EIGHT if n == 8 else FlowerWin.ROB_DREW_EIGHTH,
                         None, events, replace=False)
@@ -969,7 +943,8 @@ def _context(s: GameState, winner: int, **kw: Any) -> WinContext:
         "migi_enabled": bool(s.rules.migi_rounds),
         "migi": s.migi[winner] and not s.passed_win[winner],
         "ligu_enabled": s.rules.ligu,
-        "hand_size": s.rules.hand_size,
+        "hand_size": s.rules.hand_size, "ruleset": s.rules.ruleset,
+        "ruleset_version": s.rules.ruleset_version,
         "hk_flowers": s.rules.hk_flowers,
         "hk_closed_faan": s.rules.hk_closed_faan,
         # Modified in this fork: who is paying for this hand, if anyone offered

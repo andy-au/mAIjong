@@ -8,7 +8,7 @@ const frontend=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const deploy=process.argv.includes('--deploy');
 const root=path.dirname(frontend);
 const python=path.join(root,'.venv',process.platform==='win32'?'Scripts/python.exe':'bin/python');
-const backendTests=['tests/backend/test_action_restrictions.py','tests/engine/test_game_rules.py',
+const backendTests=['tests/backend/test_rulesets.py','tests/backend/test_action_restrictions.py','tests/engine/test_game_rules.py',
  'tests/engine/test_hong_kong.py','tests/backend/test_takeover.py','tests/backend/test_result_confirm.py'];
 const backend=existsSync(python)
  ? [python,['-m','pytest','--no-cov',...backendTests],{},root]

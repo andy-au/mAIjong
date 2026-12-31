@@ -8,7 +8,11 @@ for(const [size,name] of [[13,"香港十三張"],[16,"台灣十六張"]] as cons
     await expect(page.getByRole("heading",{name:"雀龍",exact:true})).toBeVisible();
     await page.getByRole("button",{name,exact:true}).click();
     await page.getByLabel("開桌者名字").fill("開桌測試");
+    const creating = page.waitForRequest(r => r.method() === "POST" && r.url() === api);
     await page.getByRole("button",{name:"開桌",exact:true}).click();
+    expect((await creating).postDataJSON().config).toMatchObject({
+      ruleset: size === 13 ? "hong_kong" : "taiwan", ruleset_version: 1, hand_size: size,
+    });
     await page.waitForURL(/\/room\//);
     await expect(page.getByRole("heading",{name:"等待開局"})).toBeVisible();
     await expect(page.getByRole("list").getByText("開桌測試",{exact:true})).toBeVisible();

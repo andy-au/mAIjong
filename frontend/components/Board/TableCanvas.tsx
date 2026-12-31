@@ -1,5 +1,6 @@
 "use client";
 
+import { gameFor } from "@/lib/rulesets";
 import { chiOrder } from "@/lib/chi";
 
 import { Application, Container, Graphics, Sprite, Texture } from "pixi.js";
@@ -192,9 +193,9 @@ function enterTiles(app: Application, mem: Memory, p: PlayerView) {
 }
 
 function drawMelds(c: Container, tex: Textures, melds: MeldView[], x: number, y: number, w: number,
-  highlight: number | null, size: number, enter: ReturnType<typeof enterTiles>): number {
+  highlight: number | null, centerClaim: boolean, enter: ReturnType<typeof enterTiles>): number {
   for (const [group, m] of melds.entries()) {
-    const tiles = m.type === "CHI" ? chiOrder(m.tiles, m.called, size) : m.tiles;
+    const tiles = m.type === "CHI" ? chiOrder(m.tiles, m.called, centerClaim) : m.tiles;
     tiles.forEach((t, i) => {
       const faceDown = t === null || (m.type === "AN_KONG" && (i === 0 || i === 3));
       const s = tileSprite(tex, faceDown ? null : t, w);
@@ -266,7 +267,7 @@ function render(app: Application, tex: Textures, sc: Scene) {
       rack.scale.x = 1 / Math.cos(angle);
       rack.y = -g.taper / 2;
     }
-    drawOpponent(rack, tex, p, g, rel, enter, sc.selected, sc.dealVisible, sc.view.hand_size);
+    drawOpponent(rack, tex, p, g, rel, enter, sc.selected, sc.dealVisible, gameFor(sc.view).center_claim);
   }
   mem.rivers = sc.view.players.map((p) => p.discards.length);
   tex.rel = 0;
@@ -305,7 +306,7 @@ function drawRiver(app: Application, mem: Memory, area: Container, tex: Textures
 }
 
 function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLayout, rel: number,
-  enter: ReturnType<typeof enterTiles>, highlight: number | null, dealVisible: number | null, size = 16) {
+  enter: ReturnType<typeof enterTiles>, highlight: number | null, dealVisible: number | null, centerClaim: boolean) {
   const side = rel !== 2;
   const flowers = side && !g.portrait ? [] : p.flowers;
   const span = side ? g.L : g.topSpan;
@@ -315,7 +316,7 @@ function drawOpponent(area: Container, tex: Textures, p: PlayerView, g: TableLay
   const w = Math.min(side ? g.sideW : g.topW, span / Math.max(1, total));
   const y = (side ? g.playW / 2 : g.cy - g.topY) - w * TILE_H / TILE_W;
   let x = -total * w / 2;
-  x = drawMelds(area, tex, p.melds, x, y, w, highlight, size, enter) + (p.melds.length ? w * 0.5 : 0);
+  x = drawMelds(area, tex, p.melds, x, y, w, highlight, centerClaim, enter) + (p.melds.length ? w * 0.5 : 0);
   const handTiles = (p.hand ?? Array(p.hand_count).fill(null))
     .slice(0, dealVisible === null ? undefined : dealVisible);
   if (side && tex.depth && !p.hand && handTiles.length) {
@@ -432,7 +433,7 @@ function drawMyHand(app: Application, mem: Memory, stage: Container, tex: Textur
     if (!tex.depth) stage.addChild(new Graphics().roundRect(x - 10, y + h - 6, rowW + 20, 16, 8)
       .fill({ color: COLORS.shadow, alpha: 0.35 }));
     if (last && p.melds.length) {
-      x = drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected, sc.view.hand_size ?? 16, enter) + w * 0.5;
+      x = drawMelds(stage, tex, p.melds, x, y + h * 0.28, w * 0.72, sc.selected, gameFor(sc.view).center_claim, enter) + w * 0.5;
     }
     row.forEach((t, j) => place(t, offset + j));
     offset += row.length;

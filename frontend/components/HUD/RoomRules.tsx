@@ -1,5 +1,6 @@
 "use client";
 
+import { gameFor } from "@/lib/rulesets";
 import { useEffect } from "react";
 import type { RoomInfo } from "@/lib/protocol";
 import { hkPointsForFaan } from "@/lib/hkScoring";
@@ -18,8 +19,8 @@ export function RoomRules({ room, onClose }: { room: RoomInfo; onClose: () => vo
           <h2 className="font-display text-2xl font-black text-gold">本桌規則</h2>
           <button autoFocus onClick={onClose} aria-label="關閉規則" className="rounded-lg border border-white/30 px-3 py-1.5">關閉</button>
         </div>
-        <p className="mt-2 text-mist">{config.hand_size === 13 ? "香港十三張" : "台灣十六張"} · {config.rounds} 圈 · {config.time_limit ? `每步 ${config.time_limit} 秒` : "不限時"}</p>
-        {config.hand_size === 13 ? (
+        <p className="mt-2 text-mist">{gameFor(config).label} · {config.rounds} 圈 · {config.time_limit ? `每步 ${config.time_limit} 秒` : "不限時"}</p>
+        {gameFor(config).settings === "hong_kong" ? (
           <>
             <div className="mt-5 rounded-xl bg-white/5 p-3 text-sm leading-relaxed">
               <h3 className="font-bold text-gold">基本胡牌與計番</h3>

@@ -1,5 +1,7 @@
 "use client";
 
+import { gameFor, games, type Game } from "@/lib/rulesets";
+import { useRuleOptions } from "@/lib/useRuleOptions";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -52,22 +54,23 @@ export default function Lobby() {
   const [hostName, setHostName] = useState("");
   const [timeLimit, setTimeLimit] = useState<number | null>(30);
   const [rounds, setRounds] = useState(1);
-  const [handSize, setHandSize] = useState<13 | 16>(16);
-  const [basePoints, setBasePoints] = useState(100);
-  const [taiPoints, setTaiPoints] = useState(50);
-  const [migiRounds, setMigiRounds] = useState<0 | 1 | 2>(0);
-  const [ligu, setLigu] = useState(false);
-  const [hkMinFaan, setHkMinFaan] = useState(3);
-  const [hkMaxFaan, setHkMaxFaan] = useState(10);
-  const [hkScoring, setHkScoring] = useState<"half" | "full" | "custom">("half");
-  const [hkMinPoints, setHkMinPoints] = useState(8);
-  const [hkCustomPoints, setHkCustomPoints] = useState<number[]>(
-    [2, 4, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384]);
-  const [hkFlowers, setHkFlowers] = useState(true);
-  const [hkClosedFaan, setHkClosedFaan] = useState(true);
-  const [hkDiscardMode, setHkDiscardMode] = useState<"full" | "half">("full");
-  const [hkBao, setHkBao] = useState(true);
-  const [hkBaoCoversDiscard, setHkBaoCoversDiscard] = useState(false);
+  const [game, setGame] = useState<Game>(() => gameFor());
+  const handSize = game.hand_size;
+  const option = useRuleOptions(game.id);
+  const [basePoints, setBasePoints] = option("base_points");
+  const [taiPoints, setTaiPoints] = option("tai_points");
+  const [migiRounds, setMigiRounds] = option("migi_rounds");
+  const [ligu, setLigu] = option("ligu");
+  const [hkMinFaan, setHkMinFaan] = option("hk_min_faan");
+  const [hkMaxFaan, setHkMaxFaan] = option("hk_max_faan");
+  const [hkScoring, setHkScoring] = option("hk_scoring");
+  const [hkMinPoints, setHkMinPoints] = option("hk_min_points");
+  const [hkCustomPoints, setHkCustomPoints] = option("hk_custom_points");
+  const [hkFlowers, setHkFlowers] = option("hk_flowers");
+  const [hkClosedFaan, setHkClosedFaan] = option("hk_closed_faan");
+  const [hkDiscardMode, setHkDiscardMode] = option("hk_discard_mode");
+  const [hkBao, setHkBao] = option("hk_bao");
+  const [hkBaoCoversDiscard, setHkBaoCoversDiscard] = option("hk_bao_covers_discard");
   const [seats, setSeats] = useState<(number | null)[]>([null, 3, 3, 3]);
   const hkConfig = {
     hk_min_faan: hkMinFaan, hk_max_faan: hkMaxFaan,
@@ -108,30 +111,10 @@ export default function Lobby() {
     try {
       const common = JSON.parse(localStorage.getItem("quelong.table.v1") || "null");
       if (common && [13,16].includes(common.handSize) && common.seats?.length === 4) {
-        setHandSize(common.handSize);
+        setGame(gameFor({ ruleset: common.ruleset, hand_size: common.handSize }));
         setRounds(common.rounds);
         setTimeLimit(common.timeLimit);
         setSeats(common.seats);
-      }
-      const hk = JSON.parse(localStorage.getItem("quelong.rules.13") || "null");
-      if (hk) {
-        setHkMinFaan(hk.hk_min_faan);
-        setHkMaxFaan(hk.hk_max_faan);
-        setHkMinPoints(hk.hk_min_points);
-        setHkScoring(hk.hk_scoring);
-        if (hk.hk_custom_points?.length === 13) setHkCustomPoints(hk.hk_custom_points);
-        setHkDiscardMode(hk.hk_discard_mode);
-        setHkFlowers(hk.hk_flowers);
-        setHkClosedFaan(hk.hk_closed_faan);
-        setHkBao(hk.hk_bao);
-        setHkBaoCoversDiscard(hk.hk_bao_covers_discard);
-      }
-      const tw = JSON.parse(localStorage.getItem("quelong.rules.16") || "null");
-      if (tw) {
-        setBasePoints(tw.base_points);
-        setTaiPoints(tw.tai_points);
-        setLigu(tw.ligu);
-        setMigiRounds(tw.migi_rounds);
       }
     } catch { /* storage may be unavailable */ }
   }, []);
@@ -139,16 +122,16 @@ export default function Lobby() {
   const create = () =>
     run("create", async () => {
       const r = await rooms.create("PRIVATE", {
-        hand_size: handSize,
+        ruleset: game.id, ruleset_version: game.version, hand_size: handSize,
         time_limit: timeLimit, rounds, bot_levels: seats,
-        ...(handSize === 16 ? taiConfig : {}),
-        ...(handSize === 13 ? hkConfig : {}),
+        ...(game.settings === "taiwan" ? taiConfig : {}),
+        ...(game.settings === "hong_kong" ? hkConfig : {}),
       });
       const j = await rooms.join(r.room_id, hostName.trim() || undefined, 0);
       saveTicket(r.room_id, j);
       try {
-        localStorage.setItem("quelong.table.v1", JSON.stringify({ handSize, rounds, timeLimit, seats }));
-        localStorage.setItem("quelong.rules."+handSize, JSON.stringify(handSize === 16
+        localStorage.setItem("quelong.table.v1", JSON.stringify({ ruleset: game.id, handSize, rounds, timeLimit, seats }));
+        localStorage.setItem("quelong.rules."+game.id, JSON.stringify(game.settings === "taiwan"
           ? taiConfig : {...hkConfig, hk_custom_points: hkCustomPoints}));
       } catch { /* optional browser preferences */ }
       router.push(`/room/${r.room_id}`);
@@ -195,23 +178,23 @@ export default function Lobby() {
         <div className="min-w-0 animate-rise">
           <h1 aria-label="雀龍"><QueLongLogo /></h1>
           <p className="mt-4 max-w-lg text-lg text-ivory-dim">
-            {t("選擇十三張香港麻雀或十六張台灣麻將，和 AI 練功或邀朋友同桌。")}
+            {t("選擇玩法，和 AI 練功或邀朋友同桌。")}
           </p>
           <fieldset className="mt-5 flex flex-wrap gap-2" aria-label={t("選擇玩法")}>
             <legend className="sr-only">{t("選擇玩法")}</legend>
-            {([13, 16] as const).map((size) => (
-              <button key={size} type="button" aria-pressed={handSize === size}
-                onClick={() => setHandSize(size)}
-                className={`rounded-xl border px-4 py-2 text-sm font-black transition ${handSize === size
+            {games.map((choice) => (
+              <button key={choice.id} type="button" aria-pressed={game.id === choice.id}
+                onClick={() => setGame(choice)}
+                className={`rounded-xl border px-4 py-2 text-sm font-black transition ${game.id === choice.id
                   ? "border-gold bg-gold text-ink shadow-[0_3px_0_#b87916]"
                   : "border-white/20 bg-white/5 text-ivory hover:bg-white/10"}`}>
-                {size === 13 ? t("香港十三張") : t("台灣十六張")}
+                {t(choice.label)}
               </button>
             ))}
           </fieldset>
           <div className="mt-6 flex max-w-full gap-[2px] overflow-x-auto pb-2" aria-label={t("平胡牌型範例")}>
             {(handSize === 13 ? SAMPLE_HAND_13 : SAMPLE_HAND).map((tile, i) => (
-              <TileImage key={i} id={tile} width={34} className={`shrink-0 ${i === (handSize === 13 ? 13 : 16) ? "ml-2 -translate-y-2" : ""}`} />
+              <TileImage key={i} id={tile} width={34} className={`shrink-0 ${i === handSize ? "ml-2 -translate-y-2" : ""}`} />
             ))}
           </div>
         </div>
@@ -263,7 +246,7 @@ export default function Lobby() {
         </div>
       </Panel>
 
-      {handSize === 13 && <fieldset className="mt-8 rounded-2xl border border-gold/40 bg-black/20 p-4 sm:p-5">
+      {game.settings === "hong_kong" && <fieldset className="mt-8 rounded-2xl border border-gold/40 bg-black/20 p-4 sm:p-5">
         <legend className="px-2 font-display text-xl font-black text-gold">{t("港牌設定")}</legend>
         <p className="mb-4 text-sm text-ivory-dim">{t("以下設定會用於新開的十三張房間。")}</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -354,7 +337,7 @@ export default function Lobby() {
         </p>
       </fieldset>}
 
-      {handSize === 16 && <fieldset className="mt-8 rounded-2xl border border-gold/40 bg-black/20 p-4 sm:p-5">
+      {game.settings === "taiwan" && <fieldset className="mt-8 rounded-2xl border border-gold/40 bg-black/20 p-4 sm:p-5">
         <legend className="px-2 font-display text-xl font-black text-gold">{t("台牌設定")}</legend>
         <p className="mb-4 text-sm text-ivory-dim">{t("以下設定會用於新開的十六張房間。")}</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -388,7 +371,7 @@ export default function Lobby() {
         : ""}`}>
         <ModeCard tone="blue" icon={Users}>
           <h2 className="font-display text-3xl font-black">{t("開一桌")}</h2>
-          <p className="mt-1 text-sm font-bold text-white/85">{handSize === 13 ? t("香港十三張・{min} 番起糊", { min: hkMinFaan }) : t("台灣十六張・台數制")}</p>
+          <p className="mt-1 text-sm font-bold text-white/85">{t(game.label)}・{game.settings === "hong_kong" ? t("{min} 番起糊", { min: hkMinFaan }) : t("台數制")}</p>
           <label className="mt-4 flex flex-col gap-1.5 text-sm text-ivory-dim">
             {t("開桌者名字")}
             <input value={hostName} maxLength={20} onChange={(e) => setHostName(e.target.value)}
@@ -436,7 +419,7 @@ export default function Lobby() {
           </div>
           <div className="mt-auto pt-6">
             <GameButton variant="blue" size="lg" className="w-full" onClick={create}
-              disabled={busy !== null || (handSize === 13 && !hkValid) || (handSize === 16 && !taiValid)}>
+              disabled={busy !== null || (game.settings === "hong_kong" && !hkValid) || (game.settings === "taiwan" && !taiValid)}>
               {busy === "create" ? t("開桌中…") : t("開桌")}
             </GameButton>
           </div>

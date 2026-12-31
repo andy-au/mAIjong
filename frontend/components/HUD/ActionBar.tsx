@@ -1,4 +1,5 @@
 "use client";
+import { gameFor } from "@/lib/rulesets";
 import { ActionRestrictions } from "./ActionRestrictions";
 
 import { chiOrder } from "@/lib/chi";
@@ -63,11 +64,11 @@ export function ActionBar() {
       {chiChoices.length > 0 ? chiChoices.map((action) => (
         <button key={action.action_type} type="button"
           onClick={() => act(action)}
-          aria-label={t("吃 {tiles}", { tiles: chiOrder(CHI_OFFSETS[action.action_type], 0, view.hand_size).map((offset) => tileName((lastTile as number) + offset)).join("、") })}
+          aria-label={t("吃 {tiles}", { tiles: chiOrder(CHI_OFFSETS[action.action_type], 0, gameFor(view).center_claim).map((offset) => tileName((lastTile as number) + offset)).join("、") })}
           className="table-call-btn chi-sequence-btn flex min-h-12 items-center gap-1.5 rounded-xl border-2 border-sky-300/70 bg-felt-deep px-2 py-1.5 text-ivory shadow-[0_3px_0_#173e67] transition hover:border-sky-200 hover:bg-sky-900/70 active:translate-y-0.5 active:shadow-none">
           <span className="text-sm font-black text-sky-200">{t("吃")}</span>
           <span className="flex items-end gap-0.5">
-            {chiOrder(CHI_OFFSETS[action.action_type], 0, view.hand_size).map((offset) => <span key={offset} className={offset === 0 ? "rounded-sm ring-2 ring-gold" : ""}>
+            {chiOrder(CHI_OFFSETS[action.action_type], 0, gameFor(view).center_claim).map((offset) => <span key={offset} className={offset === 0 ? "rounded-sm ring-2 ring-gold" : ""}>
               <TileImage id={(lastTile as number) + offset} width={30} />
             </span>)}
           </span>

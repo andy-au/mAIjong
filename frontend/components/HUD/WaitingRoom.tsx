@@ -1,4 +1,5 @@
 "use client";
+import { gameFor } from "@/lib/rulesets";
 import { HostControls } from "@/components/HUD/HostControls";
 import { Invite } from "@/components/HUD/Invite";
 
@@ -15,6 +16,7 @@ const LEVEL = ["", "初學", "入門", "普通", "進階", "高手"];
 
 export function WaitingRoom({ room, seat }: { room: RoomInfo; seat: number | null }) {
   const t = useT();
+  const game = gameFor(room.config);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -45,8 +47,8 @@ export function WaitingRoom({ room, seat }: { room: RoomInfo; seat: number | nul
       <header className="flex justify-end"><PlayerBar compact /></header>
       <section className="panel mt-8 animate-pop-in p-6 sm:p-8">
         <h1 className="font-display text-5xl font-black">{quick ? t("配對中…") : t("等待開局")}</h1>
-        <p className="mt-2 font-bold text-gold">{room.config.hand_size === 13
-          ? t("香港十三張・{min} 番起糊", { min: room.config.hk_min_faan }) : t("台灣十六張・台數制")}</p>
+        <p className="mt-2 font-bold text-gold">{t(game.label)}・{game.settings === "hong_kong"
+          ? t("{min} 番起糊", { min: room.config.hk_min_faan }) : t("台數制")}</p>
         <p className="mt-2 text-mist">
           {quick
             ? left !== null && left > 0
@@ -72,7 +74,7 @@ export function WaitingRoom({ room, seat }: { room: RoomInfo; seat: number | nul
             {copied ? t("已複製連結") : t("複製邀請連結")}
           </GameButton>
         </div>}
-        {room.config.hand_size === 13 ?
+        {game.settings === "hong_kong" ?
           <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-3 text-sm text-ivory-dim">
             <span className="font-bold text-ivory">{t("港牌設定")}</span>
             <p className="mt-1">{t("{min} 番起糊・{max} 番封頂・{mode}", {

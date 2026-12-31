@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 from ai.agents.base import Agent
 from ai.agents.random_agent import RandomAgent
 from ai.agents.rule_agent import RuleAgent, RuleParams
+from engine.rulesets import resolve
 
 
 def _load_params(name: str) -> RuleParams | None:
@@ -149,28 +151,25 @@ def danger_wiring(params: RuleParams, hand_size: int) -> RuleParams:
 _with_danger = danger_wiring
 
 
-def create_agent(level: int, seed: int | None = None, *, hand_size: int = 16) -> Agent:
-    """Lv1 random; Lv2-3 rule-based; Lv4 DQN and Lv5 PPO when a checkpoint exists
-    (checkpoints/dqn_latest.pt, checkpoints/ppo_latest.pt), otherwise a low-temperature
-    rule agent."""
-    # A Hong Kong table cannot be played by a purely random bot: the table
-    # rejects sub-three-faan wins, so random level-1 play would spend the whole
-    # hand building dead tenpai shapes. Give every 13-tile level the same
-    # faan-aware route planner, with a higher temperature for beginners.
-    if level <= 1 and hand_size == 13:
-        return RuleAgent(3.0, seed, params=_with_danger(HK_PARAMS or RuleParams(), 13))
+def create_agent(level: int, seed: int | None = None, *, hand_size: int | None = None,
+                 ruleset: str | None = None) -> Agent:
+    spec = resolve(ruleset, hand_size)
+    return AGENT_FACTORIES[spec.agent](level, seed)
+
+
+def _hong_kong(level: int, seed: int | None) -> Agent:
+    # Even beginners plan for the faan minimum. Never use five-meld checkpoints here.
     if level <= 1:
-        return RandomAgent(seed, take_wins=hand_size == 13)
+        return RuleAgent(3.0, seed, params=_with_danger(HK_PARAMS or RuleParams(), 13))
+    params = HK_PARAMS if level == 5 and HK_PARAMS is not None else RuleParams()
+    temperature = 0.0 if level == 5 else LEVEL_TEMPERATURE.get(level, 1.5)
+    return RuleAgent(temperature, seed, params=_with_danger(params, 13))
+
+
+def _taiwan(level: int, seed: int | None) -> Agent:
+    if level <= 1:
+        return RandomAgent(seed, take_wins=False)
     temperature = LEVEL_TEMPERATURE.get(level, 1.5)
-    if hand_size == 13:
-        # Existing neural checkpoints were trained on five-meld hands.  Use the
-        # four-meld rule agent until dedicated Hong Kong checkpoints exist — but the
-        # strongest one carries the Hong Kong parameters this fork tuned for the
-        # thirteen-tile faan rules.
-        if level == 5 and HK_PARAMS is not None:
-            return RuleAgent(0.0, seed, params=_with_danger(HK_PARAMS, 13))
-        return RuleAgent(0.0 if level == 5 else temperature, seed,
-                         params=_with_danger(RuleParams(), 13))
     if level >= 4:
         try:
             from ai.agents.neural_agent import (
@@ -207,6 +206,12 @@ def create_agent(level: int, seed: int | None = None, *, hand_size: int = 16) ->
             return RuleAgent(0.0, seed, params=_with_danger(LEVEL5_PARAMS, 16))
         return RuleAgent(0.3, seed, params=_with_danger(RuleParams(), 16))
     return RuleAgent(temperature, seed, params=_with_danger(RuleParams(), 16))
+
+
+AGENT_FACTORIES: dict[str, Callable[[int, int | None], Agent]] = {
+    "hong_kong": _hong_kong,
+    "taiwan": _taiwan,
+}
 
 
 __all__ = ["Agent", "LEVEL5_PARAMS", "LEVEL_NAMES", "RandomAgent", "RuleAgent", "create_agent"]

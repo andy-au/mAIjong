@@ -3,11 +3,11 @@ from __future__ import annotations
 import csv
 import io
 import secrets
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.params import Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 
 from backend.deps import OptionalUserDep, SessionDep
@@ -16,6 +16,7 @@ from backend.models import Room as RoomRow
 from backend.security import create_ws_token
 from backend.ws.hub import Room, RoomConfig, RoomManager
 from engine.profile import DEFAULT_PROFILE, ProfileError, get_profile
+from engine.rulesets import resolve
 
 router = APIRouter(prefix="/rooms", tags=["rooms"])
 
@@ -32,8 +33,19 @@ def _no_bots() -> list[int | None]:
     return [None, None, None, None]
 
 
-class ConfigIn(BaseModel):
-    hand_size: Literal[13, 16] = 16
+class GameSelection(BaseModel):
+    ruleset: str | None = None
+    ruleset_version: int | None = None
+    hand_size: Literal[13, 16] | None = None
+
+    @model_validator(mode="after")
+    def normalize(self) -> Self:
+        spec = resolve(self.ruleset, self.hand_size, self.ruleset_version)
+        self.ruleset, self.hand_size, self.ruleset_version = spec.id, spec.hand_size, spec.version
+        return self
+
+
+class RuleOptions(GameSelection):
     hk_min_faan: int = Field(3, ge=1, le=13)
     hk_max_faan: int = Field(10, ge=1, le=13)
     hk_scoring: Literal["half", "full", "custom"] = "half"
@@ -44,8 +56,6 @@ class ConfigIn(BaseModel):
     hk_discard_mode: Literal["full", "half"] = "full"
     hk_bao: bool = True
     hk_bao_covers_discard: bool = False
-    time_limit: float | None = Field(30, description="seconds per action; null = unlimited")
-    rounds: int = Field(1, ge=1, le=4)
     base_points: int = Field(100, ge=0, le=1000000)
     tai_points: int = Field(50, ge=0, le=1000000)
     migi_rounds: int = Field(
@@ -55,6 +65,11 @@ class ConfigIn(BaseModel):
     tai_cap: int | None = Field(None, ge=1)
     # Modified in this fork: the room picks the rules profile (the tai table).
     profile: str = Field(DEFAULT_PROFILE, description="rules profile (tai table)")
+
+
+class ConfigIn(RuleOptions):
+    time_limit: float | None = Field(30, description="seconds per action; null = unlimited")
+    rounds: int = Field(1, ge=1, le=4)
     bot_levels: list[int | None] = Field(default_factory=lambda: _no_bots())
     bot_delay: float = Field(0.6, ge=0, le=5)
     next_hand_delay: float = Field(15.0, ge=0, le=30)
@@ -63,15 +78,11 @@ class ConfigIn(BaseModel):
     tutor: bool = False
 
     def to_config(self) -> RoomConfig:
-        if self.hk_max_faan < self.hk_min_faan:
-            raise HTTPException(422, "maximum faan must be at least the minimum")
-        if self.hk_scoring == "custom" and (
-            len(self.hk_custom_points) != 13
-            or any(not 1 <= points <= 1000000 for points in self.hk_custom_points)
-        ):
-            raise HTTPException(422, "custom scoring needs 13 positive point values")
-        if self.hand_size == 13 and (self.migi_rounds or self.ligu):
-            raise HTTPException(422, "MIGI and 嚦咕 are only available in 16-tile rooms")
+        config = RoomConfig(**self.model_dump())
+        try:
+            config.variant.validate(config.scoring_rules())
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
         if len(self.bot_levels) != 4 or any(
             lvl is not None and not 1 <= lvl <= 5 for lvl in self.bot_levels
         ):
@@ -82,7 +93,7 @@ class ConfigIn(BaseModel):
             get_profile(self.profile)
         except ProfileError as exc:
             raise HTTPException(422, str(exc)) from None
-        return RoomConfig(**self.model_dump())
+        return config
 
 
 class CreateIn(BaseModel):
@@ -93,18 +104,10 @@ class CreateIn(BaseModel):
 class JoinIn(BaseModel):
     seat: int | None = Field(None, ge=0, le=3)
     name: str | None = Field(None, max_length=30)
-    hand_size: Literal[13, 16] = 16
-    hk_min_faan: int = Field(3, ge=1, le=13)
-    hk_max_faan: int = Field(10, ge=1, le=13)
-    hk_scoring: Literal["half", "full", "custom"] = "half"
-    hk_min_points: int = Field(8, ge=1, le=1000000)
-    hk_custom_points: tuple[int, ...] = ()
-    hk_flowers: bool = True
-    hk_closed_faan: bool = True
-    base_points: int = Field(100, ge=0, le=1000000)
-    tai_points: int = Field(50, ge=0, le=1000000)
-    migi_rounds: int = Field(0, ge=0, le=2)
-    ligu: bool = False
+
+
+class QuickJoinIn(RuleOptions):
+    name: str | None = Field(None, max_length=30)
 
 
 class JoinOut(BaseModel):
@@ -131,16 +134,12 @@ def _room_or_404(manager: RoomManager, room_id: str) -> Room:
 
 
 @router.post("/quick/join", response_model=JoinOut)
-async def quick_join(body: JoinIn, user: OptionalUserDep, manager: ManagerDep) -> JoinOut:
+async def quick_join(body: QuickJoinIn, user: OptionalUserDep, manager: ManagerDep) -> JoinOut:
     """Quick match: join a waiting room of players within ±200 rating, or open one; bots fill
     the empty seats after `quick_wait` seconds (SPEC 13 OQ-09)."""
     rating = float(user.elo_human) if user else 1500.0
-    config = ConfigIn(**{key: getattr(body, key) for key in (
-        "hand_size", "hk_min_faan", "hk_max_faan", "hk_scoring", "hk_min_points",
-        "hk_custom_points", "hk_flowers", "hk_closed_faan",
-        "base_points", "tai_points", "migi_rounds", "ligu"
-    )}).to_config()
-    room = manager.find_quick(rating, body.hand_size, config)
+    config = ConfigIn(**body.model_dump(exclude={"name"})).to_config()
+    room = manager.find_quick(rating, config.hand_size, config)
     created = room is None
     if room is None:
         room = manager.create(new_id(), "QUICK", config, None)

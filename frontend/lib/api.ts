@@ -108,6 +108,8 @@ export interface JoinResult {
 }
 
 export interface RoomConfigInput {
+  ruleset?: import("./rulesets").RulesetId;
+  ruleset_version?: number;
   hand_size: 13 | 16;
   hk_min_faan: number;
   hk_max_faan: number;
@@ -135,8 +137,8 @@ export const rooms = {
   joinStatus: (roomId: string, requestId: string) =>
     api<JoinResult>(`/rooms/${roomId}/join-status/${encodeURIComponent(requestId)}`),
   start: (roomId: string) => api<RoomInfo>(`/rooms/${roomId}/start`, { method: "POST" }),
-  quick: (name?: string, handSize: 13 | 16 = 16, config: Partial<RoomConfigInput> = {}) =>
-    api<JoinResult>("/rooms/quick/join", { method: "POST", json: { name, ...config, hand_size: handSize } }),
+  quick: (name?: string, handSize?: 13 | 16, config: Partial<RoomConfigInput> = {}) =>
+    api<JoinResult>("/rooms/quick/join", { method: "POST", json: { name, ...config, hand_size: handSize ?? config.hand_size } }),
 };
 
 /** Seat tickets are kept per room so a refresh reconnects to the same seat. */

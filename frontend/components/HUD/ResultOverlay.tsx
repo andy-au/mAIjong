@@ -1,4 +1,5 @@
 "use client";
+import { gameFor } from "@/lib/rulesets";
 import { HostControls } from "@/components/HUD/HostControls";
 import { PatternDetail } from "./PatternDetail";
 
@@ -72,8 +73,8 @@ function Roll({ to, from = 0, ms = 700, signed = false }: { to: number; from?: n
 }
 
 /** The winning hand, face down first, then turned over tile by tile. */
-function RevealHand({ hand, winTile, melds, size }: {
-  hand: number[]; winTile: number | null; melds: import("@/lib/protocol").MeldView[]; size: number;
+function RevealHand({ hand, winTile, melds, centerClaim }: {
+  hand: number[]; winTile: number | null; melds: import("@/lib/protocol").MeldView[]; centerClaim: boolean;
 }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
@@ -93,7 +94,7 @@ function RevealHand({ hand, winTile, melds, size }: {
       ))}
       {melds.map((m, i) => (
         <span key={i} className="ml-2 flex gap-[1px]">
-          {(m.type === "CHI" ? chiOrder(m.tiles, m.called, size) : m.tiles).map((tile, j) => <TileImage key={j} id={tile} width={26} />)}
+          {(m.type === "CHI" ? chiOrder(m.tiles, m.called, centerClaim) : m.tiles).map((tile, j) => <TileImage key={j} id={tile} width={26} />)}
         </span>
       ))}
     </div>
@@ -261,7 +262,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
   const gameEnd = useGame((s) => s.gameEnd);
   const roomConfig = useGame((s) => s.room?.config);
   const room = useGame((s) => s.room);
-  const isHk = roomConfig?.hand_size === 13;
+  const isHk = gameFor(roomConfig).unit === "faan";
   const scenario = useGame((s) => s.room?.scenario ?? null);
   const resultHidden = useGame(s => s.resultHidden);
   const showResult = useGame(s => s.showResult);
@@ -344,7 +345,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
                 <p className="mt-1 text-mist">{t("{who} 放槍", { who: names[win.loser] })}</p>
               )}
             </div>
-            {stage >= 1 && <RevealHand hand={win.hand ?? []} winTile={win.win_tile ?? null} melds={win.melds} size={isHk ? 13 : 16} />}
+            {stage >= 1 && <RevealHand hand={win.hand ?? []} winTile={win.win_tile ?? null} melds={win.melds} centerClaim={gameFor(roomConfig).center_claim} />}
             {stage >= 1 && <FlowerSummary flowers={win.flowers ?? []} />}
             {stage >= 2 && (
               <div className="mt-5 grid gap-4 sm:grid-cols-[1fr_auto]">
@@ -408,7 +409,7 @@ export function ResultOverlay({ names }: { names: string[] }) {
             <div className="pointer-events-none absolute inset-x-[-2rem] top-4 h-20 animate-wave opacity-35"
               style={{ backgroundImage: WAVE, backgroundRepeat: "repeat-x" }} aria-hidden="true" />
             <h2 className="relative inline-block animate-stamp font-display text-6xl font-black text-mist">{t("海底流局")}</h2>
-            <p className="relative mt-2 text-mist">{t(isHk ? "沒有人胡牌，下一手輪莊。" : "沒有人胡牌，莊家連莊。")}</p>
+            <p className="relative mt-2 text-mist">{t(!gameFor(roomConfig).repeat_dealer ? "沒有人胡牌，下一手輪莊。" : "沒有人胡牌，莊家連莊。")}</p>
             {drawInfo && (
               <ul className="relative mt-5 grid grid-cols-2 gap-2 text-left sm:grid-cols-4">
                 {drawInfo.tenpai.map((ready, seat) => (

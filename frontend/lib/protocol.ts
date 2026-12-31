@@ -64,6 +64,8 @@ export interface GameView {
   /** Only the current seat's restrictions; never another player's hand details. */
   action_restrictions?: ActionRestriction[];
   game_id: string;
+  ruleset?: import("./rulesets").RulesetId;
+  ruleset_version?: number;
   hand_size?: 13 | 16;
   phase: "DISCARD" | "RESPONSE" | "ROB_KONG" | "ENDED";
   turn: number;
@@ -113,6 +115,8 @@ export interface RoomInfo {
   /** seconds until bots fill a waiting quick match; null otherwise */
   fill_in?: number | null;
   config: {
+    ruleset?: import("./rulesets").RulesetId;
+    ruleset_version?: number;
     hand_size: 13 | 16;
     hk_min_faan: number;
     hk_max_faan: number;

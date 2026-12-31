@@ -62,7 +62,7 @@ def finish_hand(m: MatchState, g: GameState) -> MatchState:
         history=[*m.history, {"dealer": m.dealer, "streak": m.dealer_streak,
                               "round_wind": m.round_wind, "result": g.result}],
     )
-    dealer_keeps = (m.rules.hand_size == 16 and
+    dealer_keeps = (m.rules.variant.repeat_dealer and
                     (g.result["kind"] == "DRAW" or g.result.get("winner") == m.dealer))
     if dealer_keeps and m.dealer_streak < MAX_DEALER_STREAK:
         out.dealer_streak += 1

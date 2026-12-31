@@ -73,19 +73,7 @@ def save_hand(
         **({"scenario": dict(scenario)} if scenario else {}),
         # Modified in this fork: the replay records the rules profile as well, so a
         # replay is verified against the same tai table it was played with.
-        "rules": {"base_points": s.rules.base_points, "tai_points": s.rules.tai_points,
-                  "tai_cap": s.rules.tai_cap, "profile": s.rules.profile,
-                  "migi_rounds": s.rules.migi_rounds, "ligu": s.rules.ligu,
-                  "hand_size": s.rules.hand_size,
-                  "hk_min_faan": s.rules.hk_min_faan,
-                  "hk_max_faan": s.rules.hk_max_faan,
-                  "hk_scoring": s.rules.hk_scoring,
-                  "hk_min_points": s.rules.hk_min_points,
-                  "hk_custom_points": list(s.rules.hk_custom_points),
-                  "hk_flowers": s.rules.hk_flowers,
-                  "hk_discard_mode": s.rules.hk_discard_mode,
-                  "hk_bao": s.rules.hk_bao, "hk_bao_covers_discard": s.rules.hk_bao_covers_discard,
-                  "hk_closed_faan": s.rules.hk_closed_faan},
+        "rules": s.rules.to_dict(),
         "bao": s.bao,
         "scores_before": [s.scores[i] - (s.result.get("payments") or [0] * 4)[i]
                           for i in range(4)],

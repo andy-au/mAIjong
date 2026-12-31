@@ -21,8 +21,9 @@ prices.  The public API is unchanged, so `flower_items()`, `settle()`,
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from enum import StrEnum
+from typing import Any
 
 from engine import tiles
 from engine.hand import Meld, MeldType, meld_counts
@@ -38,6 +39,7 @@ from engine.hu import (
 )
 from engine.patterns import PATTERNS, TAI_NAMES  # noqa: F401  (re-exported)
 from engine.profile import DEFAULT_PROFILE, Profile, default_profile, get_profile
+from engine.rulesets import RulesetBinding
 
 __all__ = [
     "TAI_NAMES",
@@ -80,7 +82,7 @@ class FlowerWin(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class ScoringRules:
+class ScoringRules(RulesetBinding):
     base_points: int = 100
     tai_points: int = 50
     tai_cap: int | None = None
@@ -88,7 +90,7 @@ class ScoringRules:
     profile: str = DEFAULT_PROFILE
     migi_rounds: int = 0
     ligu: bool = False
-    hand_size: int = 16
+    hand_size: int = 0
     hk_min_faan: int = 3
     hk_max_faan: int = 10
     hk_scoring: str = "half"
@@ -106,6 +108,16 @@ class ScoringRules:
     #: discard win can turn this on.
     hk_bao_covers_discard: bool = False
 
+    ruleset: str = ""
+    ruleset_version: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**asdict(self), "hk_custom_points": list(self.hk_custom_points)}
+
+    @property
+    def wall_total(self) -> int:
+        return 144 if self.variant.flowers(self) else 136
+
     @property
     def meld_target(self) -> int:
         if self.hand_size not in (13, 16):
@@ -119,7 +131,7 @@ class ScoringRules:
 
 
 @dataclass(frozen=True)
-class WinContext:
+class WinContext(RulesetBinding):
     winner: int
     dealer: int
     dealer_streak: int
@@ -157,12 +169,14 @@ class WinContext:
     migi_enabled: bool = False
     migi: bool = False
     ligu_enabled: bool = False
-    hand_size: int = 16
+    hand_size: int = 0
     hk_flowers: bool = True
     hk_closed_faan: bool = True
     # Modified in this fork: the player who declared 包 for this hand and
     # therefore pays it (Hong Kong 13-tile tables only).
     bao_by: int | None = None
+    ruleset: str = ""
+    ruleset_version: int = 0
 
 
 @dataclass
@@ -508,6 +522,10 @@ def _ligu_items(ctx: WinContext, profile: Profile) -> list[TaiItem]:
 def detected_patterns(
     ctx: WinContext, profile: Profile | str | None = None
 ) -> set[str]:
+    return ctx.variant.patterns(ctx, profile)
+
+
+def _taiwan_patterns(ctx: WinContext, profile: Profile | str | None) -> set[str]:
     """Every pattern the hand qualifies for, over all of its interpretations.
 
     Modified in this fork: the differential test against the reference library
@@ -515,10 +533,6 @@ def detected_patterns(
     every decomposition and every placement of the winning tile are unioned
     here.  The ids are already resolved against the profile's replacements.
     """
-    if ctx.hand_size == 13:
-        from engine.hk_score import score_hk
-
-        return {i.id for i in score_hk(ctx).items}
     prof = get_profile(profile) if profile is not None else default_profile()
     out: set[str] = set()
     if ctx.win_tile is not None:
@@ -537,10 +551,10 @@ def detected_patterns(
 
 def score_hand(ctx: WinContext, profile: Profile | str | None = None) -> HandScore:
     """Best tai interpretation of the winning hand (dealer tai excluded)."""
-    if ctx.hand_size == 13:
-        from engine.hk_score import score_hk
+    return ctx.variant.score(ctx, profile)
 
-        return score_hk(ctx)
+
+def _score_taiwan(ctx: WinContext, profile: Profile | str | None) -> HandScore:
     prof = get_profile(profile) if profile is not None else default_profile()
     items: list[TaiItem] = []
     complete = False
@@ -588,11 +602,14 @@ def settle(
     profile: Profile | str | None = None,
 ) -> Settlement:
     """Score a win and compute everyone's payment (positive = receives)."""
-    rules = rules or ScoringRules()
-    if ctx.hand_size == 13:
-        from engine.hk_score import settle_hk
+    rules = rules or ScoringRules(ruleset=ctx.ruleset)
+    if ctx.ruleset != rules.ruleset:
+        raise ValueError("Settlement and win context have different rulesets")
+    return ctx.variant.settle(ctx, rules, profile)
 
-        return settle_hk(ctx, rules)
+
+def _settle_taiwan(ctx: WinContext, rules: ScoringRules,
+                   profile: Profile | str | None) -> Settlement:
     prof = get_profile(profile) if profile is not None else get_profile(rules.profile)
     score = score_hand(ctx, prof)
     d_tai = dealer_tai(ctx.dealer_streak)

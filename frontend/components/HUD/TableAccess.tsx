@@ -1,5 +1,6 @@
 "use client";
 
+import { gameFor } from "@/lib/rulesets";
 import { chiOrder } from "@/lib/chi";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -182,7 +183,7 @@ export function HandList() {
         })}
       </ul>
       {(me?.melds.length ?? 0) > 0 && (
-        <p className="mt-2 text-sm">{t("副露：{m}", { m: me!.melds.map((m) => (m.type === "CHI" ? chiOrder(m.tiles, m.called, view.hand_size) : m.tiles).map((x) => (x === null ? t("暗") : tileName(x))).join(" ")).join(t("、")) })}</p>
+        <p className="mt-2 text-sm">{t("副露：{m}", { m: me!.melds.map((m) => (m.type === "CHI" ? chiOrder(m.tiles, m.called, gameFor(view).center_claim) : m.tiles).map((x) => (x === null ? t("暗") : tileName(x))).join(" ")).join(t("、")) })}</p>
       )}
       {flowers.length > 0 && <p className="mt-1 text-sm">{t("花牌：{f}", { f: flowers.map(tileName).join(t("、")) })}</p>}
     </section>

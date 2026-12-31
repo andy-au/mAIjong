@@ -1,4 +1,5 @@
 "use client";
+import { gameFor } from "@/lib/rulesets";
 import { HostControls } from "@/components/HUD/HostControls";
 import { Invite } from "@/components/HUD/Invite";
 
@@ -209,7 +210,7 @@ export default function RoomPage() {
   // 包牌責任: only a 13-tile table that allows 包 may cover another player, and
   // only a player who is still uncovered can be offered.
   const canBao = (target: number) => Boolean(
-    room && view && room.config.hand_size === 13 && room.config.hk_bao
+    room && view && gameFor(room.config).allow_bao && room.config.hk_bao
     && view.phase !== "ENDED" && target !== seat
     && view.bao?.[String(target)] === undefined);
 
@@ -286,7 +287,7 @@ export default function RoomPage() {
               <Link href="/" aria-label={t("回大廳")} className="table-top-button w-full justify-start px-3">回大廳</Link>
               <div className="flex items-center justify-between px-1 text-sm text-ivory"><span>語言</span><LocaleToggle /></div>
             </div>}
-            <span className="sr-only">{t("房間")} {room.code} · {room.config.hand_size === 13 ? t("香港十三張") : t("台灣十六張")} · {view ? t("{wind}風圈・第 {n} 手", { wind: windName(view.round_wind), n: handNo ?? played }) : ""}</span>
+            <span className="sr-only">{t("房間")} {room.code} · {t(gameFor(room.config).label)} · {view ? t("{wind}風圈・第 {n} 手", { wind: windName(view.round_wind), n: handNo ?? played }) : ""}</span>
           </div>
           {STATUS_TEXT[status] && <span className="absolute top-20 right-8 z-30 rounded bg-zhong/90 px-2 py-1 text-sm">{t(STATUS_TEXT[status])}</span>}
           {room.paused && <div role="status" className="absolute inset-0 z-40 grid place-content-center bg-black/70 text-center">

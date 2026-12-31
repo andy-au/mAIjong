@@ -77,18 +77,20 @@ def _hk_winning_outlook(state: GameState, seat: int, concealed: list[int],
         if not live:
             continue
         hand = tuple(sorted([*concealed, tile]))
-        common = dict(
+        ron = WinContext(
+            loser=(seat + 1) % 4, tile_from_other=True,
             winner=seat, dealer=state.dealer, dealer_streak=state.dealer_streak,
             seat_wind=state.seat_wind(seat), round_wind=state.round_wind,
             concealed=hand, melds=tuple(melds), flowers=tuple(state.flowers[seat]),
-            win_tile=tile, hand_size=13,
+            win_tile=tile, ruleset=state.rules.ruleset,
             hk_flowers=state.rules.hk_flowers,
             hk_closed_faan=state.rules.hk_closed_faan,
         )
-        ron = WinContext(**common, loser=(seat + 1) % 4, tile_from_other=True)
         if score_hand(ron).tai >= state.rules.hk_min_faan:
             ron_live += live
-        elif score_hand(WinContext(**common, self_draw=True)).tai >= state.rules.hk_min_faan:
+        elif score_hand(replace(
+            ron, loser=None, tile_from_other=False, self_draw=True,
+        )).tai >= state.rules.hk_min_faan:
             draw_only_live += live
     return ron_live, draw_only_live
 
@@ -247,7 +249,7 @@ class RuleAgent:
             # Modified in this fork: the melds hold copies that the concealed
             # part can no longer use, so the shanten has to know about them.
             table = discard_table(counts, n_melds, fixed, meld_target)
-            if meld_target == 4 and n_melds == 0:
+            if state.rules.variant.orphans and n_melds == 0:
                 _with_orphan_paths(counts, table)
             current = min(sh for sh, _ in table.values())
             # defence weight: 0 while pushing, large when far from tenpai under threat
@@ -314,7 +316,7 @@ class RuleAgent:
             for a in legal:
                 score = self._turn_score(a, counts, n_melds, seen, table, fixed,
                                          meld_target)
-                if (meld_target == 4 and a.type is ActionType.DISCARD
+                if (state.rules.variant.agent == "hong_kong" and a.type is ActionType.DISCARD
                         and a.tile is not None):
                     sh, waits = table[a.tile]
                     rest = list(state.hands[seat])
@@ -362,12 +364,12 @@ class RuleAgent:
                 out[a] = score
         else:
             base = shanten(counts, n_melds, fixed, meld_target)
-            if meld_target == 4 and n_melds == 0:
+            if state.rules.variant.orphans and n_melds == 0:
                 base = min(base, _orphan_shanten(counts))
             for a in legal:
                 score = self._response_score(a, counts, n_melds, base, state, seat,
                                              fixed, meld_target)
-                if meld_target == 4 and a.type in (
+                if state.rules.variant.agent == "hong_kong" and a.type in (
                     ActionType.PON, ActionType.KONG, *_CHI_OFFSETS,
                 ):
                     score = self._hk_call_score(state, seat, a, seen, score)
