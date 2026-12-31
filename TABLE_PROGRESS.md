@@ -28,3 +28,4 @@
 - Guard browser-denied voice and canvas APIs, isolate appearance preferences and add recoverable error details
 - Preview a traditional redwood and sandalwood table with trapezoid rails and matching seat panels
 - Align upright side racks with shared tabletop edge slope and default to cinnabar backs
+- Release approved redwood 2.5D table and cinnabar backs after 28 phone/tablet layout checks, Cantonese speech regression and 9 backend confirmation/title tests. Retain browser privacy guards and recoverable error screen.
