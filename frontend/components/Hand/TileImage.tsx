@@ -13,7 +13,7 @@ export function TileImage({ id, width = 36, className, title, back }: Props) {
     let alive = true;
     ensureTileFont().then((font) => {
       if (alive) setSrc(tileDataUrl(id, font, back));
-    });
+    }).catch(() => { /* Canvas or font access can be denied by browser privacy settings. */ });
     return () => {
       alive = false;
     };
@@ -25,7 +25,7 @@ export function TileImage({ id, width = 36, className, title, back }: Props) {
     <img src={src} width={width} height={height} alt={label} title={title ?? label}
       className={className} draggable={false} />
   ) : (
-    <span style={{ width, height }} className={`inline-block rounded-md bg-ivory/20 ${className ?? ""}`}
-      aria-label={label} />
+    <span style={{ width, height }} className={`inline-flex items-center justify-center rounded-md border border-[#ddd5bf] bg-[#fffaf0] text-center text-sm font-bold text-[#153c32] ${className ?? ""}`}
+      aria-label={label}>{label}</span>
   );
 }
