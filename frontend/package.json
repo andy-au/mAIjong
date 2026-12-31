@@ -9,7 +9,9 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "verify:release": "node scripts/verify-release.mjs",
+    "release:prod": "node scripts/verify-release.mjs --deploy"
   },
   "dependencies": {
     "@fontsource/lxgw-wenkai-tc": "5.3.1",

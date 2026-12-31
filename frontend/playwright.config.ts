@@ -6,7 +6,7 @@ const WEB_PORT = 3110;
 export default defineConfig({
   testDir: "../tests/e2e",
   timeout: 90_000,
-  use: { baseURL: `http://localhost:${WEB_PORT}`, viewport: { width: 1440, height: 900 } },
+  use: { baseURL: `http://localhost:${WEB_PORT}`, viewport: { width: 1440, height: 900 }, trace: "retain-on-failure", screenshot: "only-on-failure" },
   webServer: [
     {
       command: `uv run --no-sync uvicorn backend.main:app --port ${API_PORT}`,
