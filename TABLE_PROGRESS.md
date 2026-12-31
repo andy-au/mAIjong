@@ -29,3 +29,4 @@
 - Preview a traditional redwood and sandalwood table with trapezoid rails and matching seat panels
 - Align upright side racks with shared tabletop edge slope and default to cinnabar backs
 - Release approved redwood 2.5D table and cinnabar backs after 28 phone/tablet layout checks, Cantonese speech regression and 9 backend confirmation/title tests. Retain browser privacy guards and recoverable error screen.
+- Replace runtime system speech with a 41-clip fixed Cantonese pack generated consistently with Sinji. Preload and decode the 206 KB pack once, retain the latest queued call, stop on mute/background, retry failed downloads and fall back to fixed media playback when Web Audio is denied. Cache the pack for reuse. Validate all segment boundaries and signal levels, browser privacy fallback, rapid calls, effect muting, and both rulesets across phone/tablet sizes.

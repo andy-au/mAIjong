@@ -1,174 +1,183 @@
-import { NUMERALS } from "./tiles";
+import pack from "./cantonese-pack.json";
 
-const spokenSuits = ["萬", "索", "同"];
-const calls: Record<string,string> = {
-  PON:"碰", CHI:"鞝", KONG:"槓", HU:"食滸", TSUMO:"自摸", FLOWER:"補花", TING:"聽牌",
-};
-const honors = ["東風","南風","西風","北風","紅中","發財","白板"];
+const clips: Record<string, number[]> = pack.clips;
+type Call = { key: string; expires: number };
 let enabled: boolean | undefined;
-let voice: SpeechSynthesisVoice | undefined;
-let speech: SpeechSynthesisUtterance | undefined;
-type Call = { phrase: string; expires: number; retried: boolean };
-let pending: Call | undefined;
-let cooldown: number | undefined;
-let blocked = false;
 let report: ((message: string) => void) | undefined;
+let context: AudioContext | undefined;
+let buffer: AudioBuffer | undefined;
+let fetching: Promise<ArrayBuffer> | undefined;
+let decoding: Promise<void> | undefined;
+let source: AudioBufferSourceNode | undefined;
+let media: HTMLAudioElement | undefined;
+let fallback = false;
+let blocked = false;
+let pending: Call | undefined;
+let playing = false;
+let generation = 0;
 let timer: number | undefined;
+const ready = "固定廣東話錄音";
+const tap = "請點按試聽，啟動報牌聲音。";
 
 export function callsEnabled() {
   if (enabled !== undefined) return enabled;
   try { return localStorage.getItem("quelong.calls") === "on"; } catch { return false; }
 }
 
-// Keep the same system voice even if the browser later reorders its voice list.
-function findVoice() {
-  try {
-  const voices = window.speechSynthesis?.getVoices().filter(v =>
-    /^(yue|zh[-_]HK|zh[-_]Hant[-_]HK)(?:[-_]|$)/i.test(v.lang)) ?? [];
-  return voices.find(v => v.voiceURI === voice?.voiceURI && v.name === voice?.name)
-    ?? voices.find(v => v.localService && v.default)
-    ?? voices.find(v => v.localService) ?? voices[0];
-  } catch { return undefined; }
+// One compact, versioned download. Decode once; later calls start from RAM.
+function loadPack() {
+  if (!fetching) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    fetching = fetch(pack.src, {signal: controller.signal}).then(response => {
+      if (!response.ok) throw new Error("Call pack unavailable");
+      return response.arrayBuffer();
+    }).catch(error => { fetching = undefined; throw error; })
+      .finally(() => window.clearTimeout(timeout));
+  }
+  return fetching;
 }
 
-const missing = "找不到系統粵語，請在裝置設定加入廣東話語音。";
-const retryMessage = "報牌暫停，請按試聽重新啟動。";
+async function prepare() {
+  try {
+    const data = await loadPack();
+    if (context && !buffer && !fallback) {
+      const ctx = context;
+      decoding ??= ctx.decodeAudioData(data.slice(0)).then(decoded => { buffer = decoded; })
+        .catch(() => { fallback = true; }).finally(() => { decoding = undefined; });
+      await decoding;
+    }
+    if (callsEnabled()) report?.(blocked ? tap : ready);
+    drain();
+  } catch {
+    report?.("報牌錄音載入失敗，請檢查網絡後再按試聽。");
+  }
+}
+
+function activate() {
+  if (!callsEnabled() || document.hidden) return;
+  blocked = false;
+  if (!context && !fallback) {
+    try {
+      const Constructor = window.AudioContext ?? (window as unknown as {webkitAudioContext?: typeof AudioContext}).webkitAudioContext;
+      if (!Constructor) fallback = true;
+      else context = new Constructor();
+    } catch { fallback = true; }
+  }
+  if (context && !fallback && context.state !== "running") {
+    void context.resume().then(() => { void prepare(); }).catch(() => {
+      fallback = true;
+      void prepare();
+    });
+  }
+  void prepare();
+}
 
 export function watchCalls(onStatus: (message: string) => void) {
   report = onStatus;
-  const synth = window.speechSynthesis;
-  const refresh = () => {
-    voice = findVoice();
-    report?.(!voice || !window.SpeechSynthesisUtterance ? missing :
-      blocked ? retryMessage : voice.name);
-    if (voice) drain();
-  };
-  const resume = () => {
-    if (!callsEnabled() || document.hidden) return;
-    if (synth?.paused) synth.resume();
-    if (!voice || blocked) refresh();
-  };
   const visibility = () => {
-    if (document.hidden) {
-      stopCalls();
-    } else {
-      refresh();
-      resume();
-    }
+    if (document.hidden) stopCalls();
+    else activate();
   };
-  try { synth?.addEventListener("voiceschanged", refresh); } catch {}
   document.addEventListener("visibilitychange", visibility);
-  window.addEventListener("pointerdown", resume);
-  window.addEventListener("keydown", resume);
+  window.addEventListener("pointerdown", activate);
+  window.addEventListener("keydown", activate);
   window.addEventListener("pageshow", visibility);
-  refresh();
+  report("報牌錄音預載中…");
+  void prepare();
   return () => {
-    try { synth?.removeEventListener("voiceschanged", refresh); } catch {}
     document.removeEventListener("visibilitychange", visibility);
-    window.removeEventListener("pointerdown", resume);
-    window.removeEventListener("keydown", resume);
+    window.removeEventListener("pointerdown", activate);
+    window.removeEventListener("keydown", activate);
     window.removeEventListener("pageshow", visibility);
     stopCalls();
     report = undefined;
-    voice = undefined;
   };
 }
 
-function release(cancel: boolean) {
+function release() {
   window.clearTimeout(timer);
-  if (!speech) return;
-  speech.onstart = speech.onerror = speech.onend = null;
-  speech = undefined;
-  if (cancel) { try { window.speechSynthesis?.cancel(); } catch {} }
+  if (source) {
+    source.onended = null;
+    try { source.stop(); } catch { /* Already ended. */ }
+    source.disconnect();
+    source = undefined;
+  }
+  if (media) {
+    media.onplaying = media.onended = media.onerror = null;
+    media.pause();
+  }
+  playing = false;
 }
 
 export function stopCalls() {
   pending = undefined;
-  blocked = false;
-  window.clearTimeout(cooldown);
-  cooldown = undefined;
-  release(true);
+  generation++;
+  release();
 }
 
 export function setCalls(on: boolean) {
   enabled = on;
-  try { localStorage.setItem("quelong.calls", on ? "on" : "off"); } catch { /* session only */ }
-  if (on) announce("DISCARD",0);
+  try { localStorage.setItem("quelong.calls", on ? "on" : "off"); } catch { /* Session only. */ }
+  if (on) { activate(); announce("DISCARD", 0); }
   else stopCalls();
 }
 
-// Keep only the most recent waiting call. Never cancel a healthy utterance to
-// start another in the same event loop turn.
-function speak(phrase: string) {
-  if (document.hidden) return;
-  pending = {phrase, expires: Date.now() + 2000, retried: false};
-  drain();
-}
-
-function scheduleNext(delay: number) {
-  cooldown = window.setTimeout(() => {
-    cooldown = undefined;
-    drain();
-  }, delay);
-}
-
 function drain() {
-  if (speech || cooldown !== undefined || !pending || !callsEnabled() || document.hidden) return;
+  if (playing || blocked || !pending || !callsEnabled() || document.hidden) return;
+  if (pending.expires <= Date.now()) { pending = undefined; return; }
+  if (!fallback && (!buffer || context?.state !== "running")) return;
   const call = pending;
-  if (call.expires <= Date.now()) {
-    pending = undefined;
-    return;
-  }
-  const synth = window.speechSynthesis;
-  voice ??= findVoice();
-  if (!voice || !synth || !window.SpeechSynthesisUtterance) {
-    report?.(missing);
-    return;
-  }
   pending = undefined;
-  const utterance = new SpeechSynthesisUtterance(call.phrase);
-  speech = utterance;
-  utterance.lang = voice.lang;
-  utterance.voice = voice;
-  utterance.rate = 1.1;
-  let started = false;
-  const recover = (needsGesture = false) => {
-    if (speech !== utterance) return;
-    release(true);
-    voice = findVoice();
-    blocked = needsGesture || call.retried || started;
-    if (blocked) report?.(retryMessage);
-    // Never repeat a call that already started, or retry over a newer discard.
-    if (!pending && !started && !call.retried) pending = {...call, retried:true};
-    if (!needsGesture) scheduleNext(120);
+  const [offset, duration] = clips[call.key];
+  const id = ++generation;
+  playing = true;
+  const finish = () => {
+    if (generation !== id) return;
+    release();
+    drain();
   };
-  utterance.onstart = () => {
-    if (speech !== utterance) return;
-    started = true;
-    blocked = false;
-    report?.(utterance.voice?.name ?? "");
-    window.clearTimeout(timer);
-    // A suspended engine can emit start without ever sending end.
-    timer = window.setTimeout(recover, 1800);
-  };
-  utterance.onerror = event => recover(event.error === "not-allowed");
-  utterance.onend = () => {
-    if (speech !== utterance) return;
-    release(false);
-    scheduleNext(30);
-  };
-  timer = window.setTimeout(recover, 1000);
   try {
-    if (synth.paused) synth.resume();
-    synth.speak(utterance);
-  } catch { recover(); }
+    if (!fallback && context && buffer) {
+      source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      source.onended = finish;
+      source.start(0, offset, duration);
+      timer = window.setTimeout(finish, duration * 1000 + 500);
+    } else {
+      // Web Audio can be denied by privacy settings. Fixed media playback is
+      // still available in many of those browsers and uses the same recording.
+      media ??= new Audio(pack.src);
+      media.preload = "auto";
+      media.currentTime = offset;
+      media.onplaying = () => {
+        if (generation === id) timer = window.setTimeout(finish, duration * 1000);
+      };
+      media.onended = finish;
+      media.onerror = () => { report?.("無法播放報牌錄音，請再按試聽。"); finish(); };
+      void media.play().catch(() => {
+        if (generation !== id) return;
+        release();
+        blocked = true;
+        if (!pending && call.expires > Date.now()) pending = call;
+        report?.(tap);
+      });
+    }
+  } catch {
+    release();
+    blocked = true;
+    report?.(tap);
+  }
 }
 
 export function announce(kind: string, tile?: number) {
-  if (typeof window === "undefined" || !callsEnabled()) return;
-  if (kind === "DISCARD" && tile != null && tile >= 0 && tile < 34) {
-    speak(tile < 27 ? NUMERALS[tile%9] + spokenSuits[Math.floor(tile / 9)] : honors[tile-27]);
-  } else if (Object.hasOwn(calls,kind)) {
-    speak(calls[kind]);
-  }
+  if (typeof window === "undefined" || !callsEnabled() || document.hidden) return;
+  const key = kind === "DISCARD" && Number.isInteger(tile) ? String(tile) : kind;
+  if (!Object.hasOwn(clips, key)) return;
+  // Finish the current word; keep only the freshest waiting call, never a
+  // backlog of tiles that have already left the table.
+  pending = {key, expires: Date.now() + 2000};
+  activate();
+  drain();
 }
